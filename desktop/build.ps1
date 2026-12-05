@@ -1,4 +1,4 @@
-# Сборка программы: dist\Спутники Земли\ и dist\Спутники-Земли-<версия>.zip
+# Сборка программы: dist\Orbivia\ и dist\Orbivia-<версия>.zip
 # Запуск: powershell -ExecutionPolicy Bypass -File desktop\build.ps1
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot

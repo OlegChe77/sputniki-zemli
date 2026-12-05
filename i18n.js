@@ -5,8 +5,8 @@
   'use strict';
   const D = {
     ru: {
-      'app.name': 'Спутники Земли',
-      'app.title': 'Спутники Земли — трекер в реальном времени',
+      'app.name': 'Orbivia',
+      'app.title': 'Orbivia — трекер в реальном времени',
       'lang.t': 'Язык интерфейса: русский / English',
       'load.earth': 'Загрузка Земли…',
       'load.earthNasa': 'Загрузка Земли (NASA Blue Marble)…',
