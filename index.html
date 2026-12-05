@@ -1,0 +1,2503 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Спутники Земли — трекер в реальном времени</title>
+<script src="i18n.js"></script>
+<style>
+  :root { --txt:#e6edf7; --dim:#8da2c0; --acc:#4fc3ff; --line:#ffffff22; --mapH:26vh; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:#02040a; color:var(--txt); font:14px/1.4 "Segoe UI",system-ui,sans-serif; overflow:hidden; }
+  #app { display:flex; flex-direction:column; height:100%; }
+  #view { position:relative; flex:1; min-height:0; }
+  #c { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .panel { position:absolute; background:#0b1220d9; border:1px solid var(--line); border-radius:12px; backdrop-filter:blur(8px); }
+  button { font:inherit; }
+
+  #side { position:absolute; top:12px; left:12px; width:min(350px,calc(100% - 24px)); display:flex; flex-direction:column; gap:8px; z-index:2; }
+  #side .panel { position:static; padding:10px 12px; }
+  #search-p { flex:none; }
+  #card { overflow-y:auto; min-height:0; }      /* высоту #side ограничивает panelLayout(): карточка не заходит на фильтры */
+  body.tight #filters { display:none; }
+  #search-p b { font-size:15px; }
+  #q { width:100%; margin-top:8px; padding:8px 10px; border-radius:8px; border:1px solid #ffffff2e; background:#050a14; color:#fff; outline:none; font:inherit; }
+  #q:focus { border-color:var(--acc); }
+  #res { margin-top:6px; max-height:260px; overflow:auto; display:none; }
+  #res div { padding:5px 8px; border-radius:6px; cursor:pointer; display:flex; gap:8px; align-items:center; }
+  #res div:hover, #res div.hi { background:#ffffff14; }
+  #res small { color:var(--dim); margin-left:auto; }
+  #res h6 { margin:8px 8px 3px; font-size:11px; font-weight:700; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  #res h6:first-child { margin-top:2px; }
+  #res .pl { color:#ffb347; width:9px; text-align:center; flex:none; }
+  #res .hint { color:var(--dim); cursor:default; }
+  .lnk { all:unset; cursor:pointer; color:var(--acc); border-bottom:1px dashed #4fc3ff66; }
+  .lnk:hover { color:#fff; }
+  #card .where { font-size:13px; margin:-2px 0 8px; }
+  #card .where .dim, #c-cityd { color:var(--dim); }
+
+  #place { display:none; right:12px; top:58px; width:min(350px,calc(100% - 24px)); max-height:calc(100% - 150px); overflow:auto; padding:10px 12px; z-index:2; }
+  #place .h { display:flex; align-items:center; gap:8px; }
+  #place .h b { font-size:16px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #place .x { all:unset; cursor:pointer; color:var(--dim); font-size:20px; line-height:1; padding:0 4px; }
+  #place .sub { color:var(--dim); font-size:12px; margin:2px 0 0; }
+  #place .sec { margin-top:10px; border-top:1px solid var(--line); padding-top:8px; }
+  #place .st { font-size:12px; color:var(--dim); display:flex; align-items:center; gap:6px; margin-bottom:4px; }
+  #place .st b { color:var(--txt); }
+  #place select { margin-left:auto; background:#050a14; color:#fff; border:1px solid #ffffff2e; border-radius:6px; font:inherit; font-size:12px; padding:1px 4px; }
+  .pinI { width:12px; height:12px; border-radius:50%; flex:none; border:2px solid #ff9f1c; box-shadow:0 0 6px #ff9f1c; background:radial-gradient(#ff9f1c 35%, transparent 40%); }
+  #p-list { max-height:210px; overflow:auto; }
+  .vr { display:grid; grid-template-columns:auto 1fr auto 62px; gap:8px; align-items:center; padding:3px 6px; border-radius:6px; cursor:pointer; font-size:12.5px; }
+  .vr:hover { background:#ffffff14; } .vr.me { background:#1d3a63; }
+  .vr .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .vr small { color:var(--dim); font-variant-numeric:tabular-nums; text-align:right; }
+  #place .more { color:var(--dim); font-size:12px; padding:4px 6px; }
+  .pg { font-weight:600; margin:8px 0 2px; font-size:13px; display:flex; gap:7px; align-items:center; }
+  .pg:first-child { margin-top:2px; }
+  .pg .lnk { margin-left:auto; font-weight:400; font-size:12px; }
+  .ps { display:grid; grid-template-columns:1fr 70px 56px; gap:8px; padding:2px 6px; font-size:12.5px; font-variant-numeric:tabular-nums; border-radius:6px; }
+  .ps.hd { color:var(--dim); font-size:11px; }
+  .ps span:not(:first-child) { text-align:right; }
+  .ps.low { opacity:.5; } .ps.now { background:#0f3a20; }
+  .ps b { color:#ffd23a; font-weight:400; }
+  #plc { position:absolute; left:0; top:0; pointer-events:none; display:none; z-index:1; }
+  #plc .pin { position:absolute; width:18px; height:18px; left:-9px; top:-9px; border:2px solid #ff9f1c; border-radius:50%; box-shadow:0 0 10px #ff9f1c; animation:pp 1.8s ease-in-out infinite; }
+  #plc .pin::after { content:""; position:absolute; inset:4px; background:#ff9f1c; border-radius:50%; }
+  #plc .lbl { position:absolute; left:15px; top:-11px; font-size:12px; font-weight:600; white-space:nowrap; padding:1px 8px; border-radius:6px; background:#2a1a06d0; border:1px solid #ff9f1c88; color:#ffe2b8; }
+  @keyframes pp { 50% { transform:scale(1.35); } }
+  .chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+  .chip { all:unset; cursor:pointer; padding:3px 9px; border-radius:20px; background:#1b2a44; font-size:12px; }
+  .chip:hover { background:#27406a; }
+  .dot { width:9px; height:9px; border-radius:50%; display:inline-block; flex:none; background:currentColor; box-shadow:0 0 6px currentColor; }
+
+  #card { display:none; }
+  #card .h { display:flex; align-items:center; gap:8px; }
+  #card .h b { font-size:16px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #card .x { all:unset; cursor:pointer; color:var(--dim); font-size:20px; line-height:1; padding:0 4px; }
+  #card .sub { color:var(--dim); font-size:12px; margin:2px 0 8px; }
+  #card dl { display:grid; grid-template-columns:auto 1fr; gap:3px 12px; margin:0; font-size:13px; }
+  #card dt { color:var(--dim); } #card dd { margin:0; font-variant-numeric:tabular-nums; }
+  #card .act { display:flex; gap:6px; margin-top:10px; }
+  .btn { display:inline-flex; align-items:center; gap:7px; padding:7px 12px; border-radius:9px; border:1px solid var(--line); color:#fff; text-decoration:none; font-weight:600; background:#1b2a44; cursor:pointer; font-size:13px; }
+  .btn:hover { filter:brightness(1.2); }
+  .btn.on { background:#1d5a8a; border-color:var(--acc); }
+  .btn.contact { background:#229ED9; border-color:#229ED9; }
+  .btn.help { background:#7a3cff; border-color:#7a3cff; }
+  .btn.lang { padding:0; gap:0; overflow:hidden; cursor:default; }
+  .btn.lang button { background:none; border:0; color:var(--dim); font:inherit; font-weight:700; padding:7px 9px; cursor:pointer; }
+  .btn.lang button:hover { color:#fff; }
+  .btn.lang button.on { color:#fff; background:#2d5a8e; }
+  #upd { display:none; left:50%; top:12px; transform:translateX(-50%); z-index:3; align-items:center; gap:10px; padding:6px 8px 6px 14px; border-color:#4fc3ff66; white-space:nowrap; }
+  #upd { flex-wrap:wrap; max-width:min(560px, 94vw); }
+  #upd-msg { display:none; flex-basis:100%; white-space:normal; font-size:12px; line-height:1.35; color:#ffcf5a; padding:2px 0 2px; }
+  #upd .x { all:unset; cursor:pointer; color:var(--dim); font-size:20px; padding:0 6px; }
+  #top-r { position:absolute; top:12px; right:12px; display:flex; gap:8px; z-index:2; }
+
+  #filters { left:12px; bottom:12px; padding:8px 10px; display:flex; flex-wrap:wrap; gap:4px 6px; max-width:min(780px,calc(100% - 330px)); }
+  #filters button { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:3px 8px; border-radius:6px; }
+  #filters button:hover { background:#ffffff12; }
+  #filters button.off { opacity:.35; }
+  #filters small { color:var(--dim); }
+  #filters .fcat { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; padding-bottom:4px; margin-bottom:0; border-bottom:1px solid var(--line); }
+  #filters .fcat > span { font-size:12px; color:var(--dim); margin-right:2px; }
+  #filters .fcat button { border:1px solid var(--line); padding:2px 7px; }
+  #filters .fcat button.on { background:#3ad0ff26; border-color:#3ad0ff99; }
+  #filters .fopt { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; padding-top:5px; border-top:1px solid var(--line); font-size:12px; }
+  #filters .fopt label { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+  #filters .fopt input { accent-color:#3ad0ff; margin:0; cursor:pointer; }
+  #filters .fopt input[type=range] { width:110px; }
+  #status { right:12px; bottom:12px; padding:8px 12px; font-size:12px; color:var(--dim); max-width:300px; }
+  #status b { color:var(--txt); }
+  #status button { all:unset; cursor:pointer; color:var(--acc); margin-left:6px; }
+
+  #names { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:0; }
+  #names div { position:absolute; left:0; top:0; font-size:11px; font-weight:600; line-height:14px; padding:0 4px; border-radius:4px; background:#050b16a8; white-space:nowrap; text-shadow:0 0 2px #000; will-change:transform; }
+  #sel, #hov { position:absolute; left:0; top:0; pointer-events:none; display:none; z-index:1; }
+  #sel .ring { position:absolute; width:24px; height:24px; left:-12px; top:-12px; border:2px solid #fff; border-radius:50%; box-shadow:0 0 10px #fff; }
+  #sel .lbl, #hov { font-size:12px; font-weight:600; white-space:nowrap; text-shadow:0 0 4px #000,0 0 8px #000; }
+  #sel .lbl { position:absolute; left:0; top:0; padding:1px 8px; border-radius:6px; background:#0b1220c8; border:1px solid #ffffff2e; text-shadow:none; }
+  #hov { background:#0b1220e6; border:1px solid var(--line); padding:3px 8px; border-radius:6px; text-shadow:none; }
+
+  #timebar { display:flex; align-items:center; gap:6px; padding:6px 10px; background:#070d18; border-top:1px solid #ffffff1a; border-bottom:1px solid #ffffff1a; flex-wrap:wrap; }
+  #timebar .t { all:unset; cursor:pointer; padding:4px 10px; border-radius:6px; color:var(--dim); font-size:13px; font-weight:600; }
+  #timebar .t:hover { color:#fff; background:#ffffff12; }
+  #timebar .t.on { color:#fff; background:#1d3a63; }
+  #clock { margin-left:10px; font-variant-numeric:tabular-nums; }
+  #live { font-size:12px; font-weight:700; padding:2px 8px; border-radius:20px; }
+  #live.on { color:#59ff8a; background:#0f3a20; } #live.off { color:#ffcf5a; background:#3a2d0f; }
+  #timebar .sp { flex:1; }
+  #mapwrap { position:relative; height:var(--mapH); min-height:120px; background:#000; }
+  #map { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:crosshair; }
+  #maptip { position:absolute; pointer-events:none; display:none; background:#0b1220e6; border:1px solid var(--line); padding:3px 8px; border-radius:6px; font-size:12px; font-weight:600; white-space:nowrap; }
+
+  .modal { position:fixed; inset:0; z-index:8; display:none; place-items:center; background:#02040ab0; backdrop-filter:blur(3px); }
+  .modal.on { display:grid; }
+  .modal .box { width:min(520px,calc(100% - 24px)); max-height:calc(100% - 24px); overflow:auto; background:#0b1220; border:1px solid #ffffff33; border-radius:14px; padding:16px 18px; }
+  .modal h3 { margin:0 0 6px; font-size:17px; display:flex; align-items:center; }
+  .modal h3 .x { all:unset; cursor:pointer; color:var(--dim); font-size:22px; line-height:1; margin-left:auto; padding:0 4px; }
+  .modal p { margin:6px 0; color:var(--dim); font-size:13px; }
+  .modal p b { color:var(--txt); }
+  .modal a { color:var(--acc); }
+  .modal label.f { display:block; margin-top:10px; font-size:12px; color:var(--dim); }
+  .modal input[type=text], .modal input[type=password] { width:100%; margin-top:3px; padding:8px 10px; border-radius:8px; border:1px solid #ffffff2e; background:#050a14; color:#fff; outline:none; font:inherit; }
+  .modal input:focus { border-color:var(--acc); }
+  .modal .chk { display:flex; gap:8px; align-items:center; margin-top:10px; font-size:13px; color:var(--txt); }
+  .modal .row { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+  .modal .msg { margin-top:10px; font-size:13px; min-height:18px; }
+  .modal .msg.err { color:#ff8a7a; } .modal .msg.ok { color:#59ff8a; }
+  .modal .warn { background:#3a2d0f; color:#ffcf5a; border-radius:8px; padding:8px 10px; font-size:13px; margin:8px 0; }
+  .dl-row { display:grid; grid-template-columns:auto 1fr auto auto; gap:10px; align-items:center; padding:6px 8px; border-radius:8px; cursor:pointer; font-size:13px; }
+  .dl-row:hover { background:#ffffff12; }
+  .dl-row small { color:var(--dim); font-variant-numeric:tabular-nums; text-align:right; }
+  .dl-row.na { opacity:.45; cursor:default; }
+  .dl-row .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #dlbl { position:absolute; left:0; top:0; pointer-events:none; z-index:0; }
+  #dlbl div { position:absolute; left:0; top:0; font-size:11px; font-weight:600; white-space:nowrap; padding:0 6px; border-radius:5px; background:#0b1220b8; border:1px solid #ffffff22; transform:translate(10px,-8px); }
+  #dlbl div.on { background:#1d3a63; border-color:#fff; font-size:12px; }
+  #card.deep .where, #card.deep #c-follow, #card.deep #c-pass, #card.deep .act2 { display:none; }
+  #card.cam #c-follow { display:none; }
+  #card.nosol .where, #card.nosol .act2, #card.nosol #c-pass, #card.nosol #c-follow { display:none; }
+  #card dd.old { color:#ffcf5a; }
+  #card .act2 .btn { flex:1; justify-content:center; }
+  #flyhud { position:absolute; right:12px; top:58px; display:none; align-items:center; gap:10px; padding:7px 8px 7px 14px; font-size:13px; max-width:min(440px,calc(100% - 24px)); z-index:2; }
+  #flyhud .dim { color:var(--dim); font-size:12px; }
+  #flyhud .btn { flex:none; padding:5px 10px; }
+  #card .note { color:var(--dim); font-size:12px; margin:8px 0 0; }
+  #status .src { display:block; margin-top:3px; }
+  #load { position:fixed; inset:0; display:grid; place-items:center; background:#02040a; color:var(--dim); z-index:9; transition:opacity .6s; text-align:center; }
+  #load.off { opacity:0; pointer-events:none; }
+  #load b { display:block; color:var(--txt); font-size:18px; margin-bottom:6px; }
+  #load.err span { color:#ff8a7a; max-width:560px; display:inline-block; padding:0 16px; }
+  body.nodata #top-r, body.nodata #upd { z-index:10; } body.nodata #top-r > :not(#btn-lang) { display:none; }
+  @media (max-width:1000px) { #btn-deep span, #btn-st span { display:none; } }
+  @media (max-width:860px) { #top-r .btn span { display:none; } }
+  @media (max-width:760px) { #filters { display:none; } #status { display:none; } #top-r .btn span { display:none; }
+    #place { top:auto; bottom:12px; max-height:42%; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="view">
+    <canvas id="c"></canvas>
+    <div id="names"></div>
+    <div id="sel"><div class="ring"></div><div class="lbl"></div></div>
+    <div id="hov"></div>
+    <div class="panel" id="flyhud"><span id="fh-t"></span><button class="btn" id="fh-x" title="Вернуться к виду на Землю (Esc)" data-i18n="hud.exit" data-i18n-title="hud.exit.t">Выйти</button></div>
+    <div id="plc"><div class="pin"></div><div class="lbl"></div></div>
+
+    <div id="side">
+      <div class="panel" id="search-p">
+        <b data-i18n="app.name">Спутники Земли</b> <small style="color:var(--dim)"><span data-i18n="search.sub">— реальные данные CelesTrak</span> <span id="ver"></span></small>
+        <input id="q" placeholder="Объект или место: МКС, 25544, Москва, Япония, 55.75 37.62" data-i18n-ph="search.ph" autocomplete="off">
+        <div id="res"></div>
+        <div class="chips" id="quick"></div>
+      </div>
+      <div class="panel" id="card">
+        <div class="h"><span class="dot" id="c-dot"></span><b id="c-name"></b><button class="x" id="c-close" title="Снять выбор" data-i18n-title="card.close">×</button></div>
+        <div class="sub" id="c-sub"></div>
+        <div class="where"><span class="dim" data-i18n="card.city">Ближайший город:</span> <button class="lnk" id="c-city" title="Отметить это место" data-i18n-title="card.city.t"></button> <span id="c-cityd"></span></div>
+        <dl id="c-dl"></dl>
+        <div class="act">
+          <button class="btn" id="c-follow" data-i18n-init="card.follow">Следить</button>
+          <a class="btn" id="c-more" target="_blank" rel="noopener" data-i18n-init="card.more">Подробнее ↗</a>
+        </div>
+        <div class="act act2">
+          <button class="btn" id="c-model" title="Простая 3D-модель объекта в настоящем масштабе, развёрнута по направлению движения" data-i18n-title="card.model.t" data-i18n-init="card.model">Модель</button>
+          <button class="btn" id="c-fly" title="Камера летит по орбите рядом с объектом и смотрит на него и на Землю под ним" data-i18n-title="card.fly.t" data-i18n-init="card.fly">Лететь вместе</button>
+        </div>
+        <button class="btn" id="c-pass" style="margin-top:6px;width:100%;justify-content:center"></button>
+      </div>
+    </div>
+
+    <div class="panel" id="place">
+      <div class="h"><span class="pinI"></span><b id="p-name"></b><button class="x" id="p-close" title="Убрать место" data-i18n-title="place.close">×</button></div>
+      <div class="sub" id="p-sub"></div>
+      <div class="sec">
+        <div class="st"><span data-i18n="place.now">Сейчас над горизонтом:</span> <b id="p-n">0</b>
+          <select id="p-el" title="Минимальный угол над горизонтом" data-i18n-title="place.el.t"><option value="0" data-i18n="place.from" data-i18n-args='{"d":0}'>от 0°</option><option value="10" selected data-i18n="place.from" data-i18n-args='{"d":10}'>от 10°</option><option value="30" data-i18n="place.from" data-i18n-args='{"d":30}'>от 30°</option><option value="60" data-i18n="place.from" data-i18n-args='{"d":60}'>от 60°</option></select></div>
+        <div id="p-list"></div>
+      </div>
+      <div class="sec" id="p-passes">
+        <div class="st"><span data-i18n="place.passes">Следующие пролёты</span> <span style="margin-left:auto" data-i18n="place.localTime">время вашего компьютера</span></div>
+        <div id="p-pass"></div>
+        <div class="more"><b style="color:#ffd23a;font-weight:400">★</b> <span data-i18n="place.star">— объект освещён Солнцем, а у вас сумерки или ночь: можно увидеть глазом (если объект крупный).</span></div>
+      </div>
+    </div>
+
+    <div id="dlbl"></div>
+    <div id="top-r">
+      <button class="btn" id="btn-deep" title="Луна и межпланетные миссии NASA (данные JPL Horizons)" data-i18n-title="top.deep.t">☾ <span data-i18n="top.deep">Луна и NASA</span></button>
+      <button class="btn" id="btn-st" title="Полный каталог Space-Track.org" data-i18n-title="top.st.t"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-30 12 12)"/></svg><span>Space-Track</span></button>
+      <a class="btn contact" href="https://t.me/PravDoruB" target="_blank" rel="noopener"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M21.9 3.6 2.6 11c-1.3.5-1.3 1.3-.2 1.6l4.9 1.5 1.9 5.8c.2.6.4.8.9.8.4 0 .6-.2.9-.4l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8l3.2-15.1c.3-1.3-.5-1.9-1.4-1.1zM8.4 13.8l10.3-6.5c.5-.3.9-.1.6.2l-8.4 7.6-.3 3.6z"/></svg><span data-i18n="top.contacts">Контакты</span></a>
+      <a class="btn help" href="https://dalink.to/olegche" target="_blank" rel="noopener">♥ <span data-i18n="top.help">Помощь проекту</span></a>
+      <div class="btn lang" id="btn-lang" role="group" title="Язык интерфейса: русский / English" data-i18n-title="lang.t"><button data-lang="ru">RU</button><button data-lang="en">EN</button></div>
+    </div>
+
+    <div class="panel" id="upd"><span><span data-i18n="upd.avail">Доступна версия</span> <b id="upd-v"></b></span><button class="btn" id="upd-go" data-i18n-init="upd.go">Обновить и перезапустить</button><span id="upd-msg"></span><button class="x" id="upd-x" title="Позже" data-i18n-title="upd.later">×</button></div>
+    <div class="panel" id="filters"></div>
+    <div class="panel" id="status" data-i18n-init="status.loading">Загрузка…</div>
+  </div>
+
+  <div id="timebar">
+    <button class="t" data-s="0" title="Пауза" data-i18n-title="time.pause.t">⏸</button>
+    <button class="t" data-s="1">×1</button>
+    <button class="t" data-s="10">×10</button>
+    <button class="t" data-s="60">×60</button>
+    <button class="t" data-s="600">×600</button>
+    <button class="t" data-s="3600">×3600</button>
+    <button class="t" id="now" data-i18n="time.now">Сейчас</button>
+    <span id="live" class="on" data-i18n-init="time.live">● В РЕАЛЬНОМ ВРЕМЕНИ</span>
+    <span id="clock"></span>
+    <span class="sp"></span>
+    <button class="t" id="maptoggle" data-i18n-init="map.show">Карта ▲</button>
+  </div>
+  <div id="mapwrap"><canvas id="map"></canvas><div id="maptip"></div></div>
+</div>
+
+<div class="modal" id="m-st"><div class="box">
+  <h3><span data-i18n="st.h">Space-Track.org — полный каталог</span> <button class="x" data-close>×</button></h3>
+  <p data-i18n-html="st.p">Около 30 тысяч объектов: весь мусор и ступени ракет, которых нет у CelesTrak. Нужна бесплатная учётная запись Space-Track: <a href="https://www.space-track.org/auth/createAccount" target="_blank" rel="noopener">зарегистрироваться ↗</a>. Без входа используется каталог CelesTrak.</p>
+  <div class="warn" id="st-web" style="display:none" data-i18n="st.web">В браузерной версии это недоступно: Space-Track не разрешает запросы из браузера. Войти можно в настольной версии программы.</div>
+  <form id="st-form" autocomplete="off">
+    <label class="f"><span data-i18n="st.user">Логин (e-mail учётной записи)</span><input type="text" id="st-u" autocomplete="off" spellcheck="false"></label>
+    <label class="f"><span data-i18n="st.pass">Пароль</span><input type="password" id="st-p" autocomplete="new-password"></label>
+    <label class="chk"><input type="checkbox" id="st-rem" checked> <span data-i18n="st.rem">Запомнить на этом компьютере</span></label>
+    <p style="font-size:12px" data-i18n="st.note">Пароль хранится только у вас, зашифрованно (защита Windows), и отправляется только на space-track.org. Каталог запрашивается не чаще раза в час, между запусками он лежит в кэше.</p>
+    <div class="msg" id="st-msg"></div>
+    <div class="row"><button class="btn on" type="submit" id="st-go" data-i18n-init="st.go">Войти</button><button class="btn" type="button" id="st-out" style="display:none" data-i18n="st.out">Выйти и забыть данные</button></div>
+  </form>
+</div></div>
+<div class="modal" id="m-deep"><div class="box">
+  <h3><span data-i18n="dp.h">Луна и миссии NASA</span> <button class="x" data-close>×</button></h3>
+  <p data-i18n-html="dp.p">Положения берутся из <b>JPL Horizons</b> — открытой службы эфемерид NASA/JPL (та же основа, что у NASA Eyes). Лёгкие аппараты видны в 3D: близкие — на своём месте, дальние — по направлению на небе.</p>
+  <div class="warn" id="dp-web" style="display:none" data-i18n="dp.web">Луна считается по запасной формуле (точность около 0,3°). Миссии доступны в настольной версии: сервер JPL не разрешает запросы из браузера.</div>
+  <div id="dp-list"></div>
+  <div class="msg" id="dp-msg"></div>
+  <div class="row"><button class="btn" id="dp-ref" data-i18n="dp.ref">Обновить данные</button><span style="flex:1"></span><a class="btn" href="https://eyes.nasa.gov/apps/solar-system/" target="_blank" rel="noopener">NASA Eyes ↗</a></div>
+</div></div>
+
+<div id="load"><div><b data-i18n="app.name">Спутники Земли</b><span id="load-t" data-i18n-init="load.earth">Загрузка Земли…</span></div></div>
+<script>I18N.apply();</script>
+
+<script src="vendor/satellite.min.js"></script>
+<script src="vendor/cities.js"></script>
+<script src="horizons.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createEarthTiles } from './earth-tiles.js';
+const S = window.satellite;
+
+/* ================= Константы ================= */
+const RE = 6378.137, MU = 398600.4418, D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const IMG = 'vendor/img/';
+const SATJS = new URL('vendor/satellite.min.js', location.href).href;
+const CT = 'https://celestrak.org/NORAD/elements/gp.php?FORMAT=tle&GROUP=';
+// запасные источники: зеркало CelesTrak (ветка tle репозитория, обновляет GitHub Actions раз в 6 ч; CORS есть)
+// и встроенный в программу набор (desktop/tools/tle-snapshot.js при сборке). Формат обоих: «# celestrak <время ISO>» + TLE.
+const TLE_MIRROR = 'https://raw.githubusercontent.com/OlegChe77/sputniki-zemli/tle/';
+const TLE_SNAP = 'vendor/tle/';
+const GROUPS = ['active', 'cosmos-2251-debris', 'iridium-33-debris', 'fengyun-1c-debris', 'cosmos-1408-debris'];
+const TTL = 2 * 3600e3;            // CelesTrak просит не чаще раза в 2 часа
+// Категории-фильтры («что показывать») — поверх типов внизу слева. Группы CelesTrak только ТЕГИРУЮТ объекты (и добавляют недостающие как обычные, не как мусор).
+const CATS = [
+  { id: 'act', bit: 1 }, { id: 'deb', bit: 2 }, { id: 'stl', bit: 4 }, { id: 'mil', bit: 8 }, { id: 'sci', bit: 16 }, { id: 'com', bit: 32 }
+];
+CATS.forEach(c => Object.defineProperties(c, { name: { get: () => T('cat.' + c.id) }, tip: { get: () => T('cat.' + c.id + '.t') } }));   // тексты — по языку (i18n.js)
+const CAT_GROUPS = { mil: ['military'], sci: ['science'], com: ['intelsat', 'ses', 'iridium-next', 'oneweb', 'globalstar', 'orbcomm', 'other-comm', 'x-comm'] };
+const COMM_RE = /^(IRIDIUM|ONEWEB|GLOBALSTAR|ORBCOMM|INTELSAT|SES-|TELESAT|VIASAT|INMARSAT|EUTELSAT|ASTRA|YAMAL|EXPRESS|GORIZONT|RADUGA|MOLNIYA)/;
+const TYPES = [
+  { name: 'Спутники (низкая орбита)', col: '#3ad0ff', sz: 0.85 },
+  { name: 'Полярные / съёмка Земли',  col: '#6dff9c', sz: 1 },
+  { name: 'Навигация (GPS, ГЛОНАСС)', col: '#ffd23a', sz: 1.5 },
+  { name: 'Геостационар',             col: '#ff7ad9', sz: 1.3 },
+  { name: 'Мусор',                    col: '#ff5a3a', sz: 0.85 },
+  { name: 'Ступени ракет',            col: '#c8ccd8', sz: 1.1 },
+  { name: 'Станции (МКС, Тяньгун)',   col: '#ffffff', sz: 2.8 }
+];
+TYPES.forEach((t, k) => Object.defineProperty(t, 'name', { get: () => T('type.' + k) }));
+const QUICK = [['quick.iss', 25544], ['quick.css', 48274], ['quick.hst', 20580], ['quick.glo', 'COSMOS 25'], ['quick.stl', 'STARLINK']];
+const ALIAS = { 'МКС': 25544, 'ISS': 25544, 'ТЯНЬГУН': 48274, 'TIANGONG': 48274, 'ХАББЛ': 20580, 'HUBBLE': 20580 };
+const $ = id => document.getElementById(id);
+const setLoad = t => $('load-t').textContent = t;
+
+/* ================= Сцена ================= */
+const view = $('view'), canvas = $('c');
+// без WebGL (старый драйвер, удалённый рабочий стол, выключено ускорение) — понятное сообщение вместо вечной заставки
+let renderer;
+// WebGL без видеокарты (SwiftShader/WARP на процессоре — ВМ, удалённый стол, нет драйвера): без MSAA и пикселей не больше CSS
+const SOFT_GL = (() => {
+  try {
+    const g = document.createElement('canvas').getContext('webgl2'), e = g && g.getExtension('WEBGL_debug_renderer_info');
+    const r = e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : '';
+    g?.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Basic Render/i.test(r);
+  } catch (e) { return false; }
+})();
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !SOFT_GL }); }
+catch (e) { setLoad(T('load.noGL')); $('load').classList.add('err'); throw e; }
+// потеря контекста (сброс драйвера, сон, смена видеокарты): свои GL-текстуры тайлов three не восстановит — перезагрузка (кэш есть)
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); console.warn('WebGL: контекст потерян, перезагрузка');
+  setLoad(T('load.glLost')); $('load').classList.remove('off'); setTimeout(() => location.reload(), 1500);
+});
+renderer.setPixelRatio(Math.min(devicePixelRatio, SOFT_GL ? 1 : 2));
+if (SOFT_GL) console.warn('WebGL без видеокарты (программный рендер): упрощённая отрисовка');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02040a);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.02, 4000);    // near подстраивается каждый кадр под высоту камеры
+camera.position.set(0, 1.2, 5.2);
+const MIN_ALT = 100 / RE;            // ближе 100 км к поверхности не опускаемся (слой облаков — 45 км)
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.minDistance = 1 + MIN_ALT; controls.maxDistance = 600; controls.rotateSpeed = 0.6;
+controls.enableZoom = false;         // колесо — своё: шаг по высоте над поверхностью, а не по расстоянию до центра
+
+const loader = new THREE.TextureLoader(); loader.setCrossOrigin('anonymous');
+const tex = {};
+const loadTex = (k, f, srgb = true) => new Promise(res => loader.load(IMG + f, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; tex[k] = t; res(); }, undefined, () => res()));
+setLoad(T('load.earthNasa'));
+// без видеокарты текстуры лежат в ОЗУ: глобус — на тех же снимках 4096, что и карта (8192 ×3 ≈ 0,5 ГБ), рельеф (bump) — без текстуры
+await Promise.all([...SOFT_GL ? [] : [loadTex('day', 'earth-day.jpg'), loadTex('night', 'earth-night.jpg'), loadTex('bump', 'earth-topology.png', false)],
+  loadTex('water', 'earth-water.png', false), loadTex('clouds', 'clouds.png'), loadTex('sky', 'night-sky.png'), loadTex('mapDay', 'map-day.jpg'), loadTex('mapNight', 'map-night.jpg')]);
+if (SOFT_GL) { tex.day = tex.mapDay; tex.night = tex.mapNight; }
+const blank = new THREE.DataTexture(new Uint8Array([10, 20, 40, 255]), 1, 1); blank.needsUpdate = true;
+const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); black.needsUpdate = true;
+tex.day ||= blank; tex.night ||= blank; tex.bump ||= black; tex.water ||= black; tex.clouds ||= black;
+
+// звёздное небо: Млечный Путь на огромной сфере (инерциальная система, не вращается с Землёй)
+if (tex.sky) {
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 64, 40), new THREE.MeshBasicMaterial({ map: tex.sky, side: THREE.BackSide, depthWrite: false, color: new THREE.Color(2.4, 2.5, 2.8) }));
+  sky.rotation.set(0.45, 1.2, 0); sky.scale.setScalar(8); sky.renderOrder = -10; scene.add(sky);
+} else {
+  const n = 4000, p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(200 + Math.random() * 60); p.set([v.x, v.y, v.z], i * 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xbfd0ff, size: 0.55, transparent: true, opacity: .8, depthWrite: false })));
+}
+
+// Земля: день/ночь по реальному положению Солнца, рельеф (bump), блик на океане, огни городов
+const sunV = new THREE.Vector3(1, 0, 0);
+// детальные тайлы: снимки EOX, высоты AWS, огни NASA GIBS; при сбое (нет WebGL2/OffscreenCanvas) — без них, только общие текстуры
+const ET = (() => {
+  try { return createEarthTiles(THREE, renderer); }
+  catch (e) {
+    console.warn('Тайлы Земли отключены:', e);
+    const glsl = ['day', 'hgt', 'ngt'].map(P => `float zf_${P}(float lat, float w){ return 0.0; } vec4 det_${P}(vec2 ll, float zf){ return vec4(0.0,0.0,0.0,1.0); }\n`).join('');
+    return { layers: [], uniforms: { uTiles: { value: 0 } }, glsl, update() {}, tick() {}, stats: {}, setEnabled() {} };
+  }
+})();
+const earthMat = new THREE.ShaderMaterial({
+  uniforms: { uDay: { value: tex.day }, uNight: { value: tex.night }, uBump: { value: tex.bump }, uWater: { value: tex.water },
+    uSun: { value: sunV }, uBoost: { value: 1 }, uBumpK: { value: 0.03 }, uDet: { value: 0 }, uRelief: { value: 1.6 }, uDayK: { value: 0.8 }, uDayOff: { value: new THREE.Vector3(0.006, 0.01, 0.018) }, uNgtK: { value: 0.8 }, ...ET.uniforms },
+  vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vView; varying vec3 vW; varying vec3 vP;
+    void main(){ vUv=uv; vP=position; vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vView=normalize(cameraPosition-w.xyz); gl_Position=projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: `uniform sampler2D uDay,uNight,uBump,uWater; uniform vec3 uSun; uniform float uBoost,uBumpK,uDet,uRelief,uDayK,uNgtK,uTiles; uniform vec3 uDayOff;
+    varying vec2 vUv; varying vec3 vN; varying vec3 vView; varying vec3 vW; varying vec3 vP;
+    ${ET.glsl}
+    float hs(vec3 p){ p=fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+    float vn(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
+      return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x),mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x),f.y),
+                 mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x),mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x),f.y),f.z); }
+    void main(){
+      vec3 n0=normalize(vN);
+      // детальные тайлы: долгота/широта точки и размер пикселя на поверхности (м) → уровень приближения
+      vec3 dP=normalize(vP); vec2 ll=vec2(atan(-dP.z,dP.x),asin(clamp(dP.y,-1.0,1.0)));
+      float wpx=max(length(dFdx(dP)),length(dFdy(dP)))*TR;
+      vec4 tD=vec4(0.0,0.0,0.0,1.0), tN=vec4(0.0,0.0,0.0,1.0), tH=vec4(0.0,0.0,0.0,1.0);
+      bool tOn=uTiles>0.5&&wpx<6000.0; float zN=zf_ngt(ll.y,wpx);
+      if(tOn){ tD=det_day(ll,zf_day(ll.y,wpx)); tH=det_hgt(ll,zf_hgt(ll.y,wpx)); tN=det_ngt(ll,zN); }
+      // рельеф: возмущение нормали по производным высоты (экранное пространство)
+      float h=texture2D(uBump,vUv).r;
+      vec3 dpx=dFdx(vW), dpy=dFdy(vW); vec3 r1=cross(dpy,n0), r2=cross(n0,dpx); float det=dot(dpx,r1);
+      vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);
+      vec3 n=normalize(abs(det)*n0-g*uBumpK*(1.0-0.92*uDet));   // вблизи рельеф по текстуре даёт ступеньки-квадраты — гасим
+      if(tH.w<0.999){   // рельеф по тайлам высот: нормаль по уклону на восток/север
+        vec3 E=normalize(cross(vec3(0.0,1.0,0.0),n0)), Nn=cross(n0,E);
+        vec2 gr=tH.xy/(1.0-tH.w);
+        n=normalize(mix(normalize(n0-uRelief*(gr.x*E+gr.y*Nn)),n,tH.w));
+      }
+      float nd0=dot(n0,uSun), nd=dot(n,uSun);
+      float day=smoothstep(-0.03,0.06,nd0);                          // чёткая граница дня и ночи (сумерки ~3°)
+      vec3 dc=max(tD.rgb-uDayOff*(1.0-tD.w),0.0)*uDayK+tD.w*texture2D(uDay,vUv).rgb;   // у снимков 2016 голубая дымка — вычитаем
+      float ocean=texture2D(uWater,vUv).r;
+      if(tH.w<0.999){   // берега по высотам (у тайлов есть дно моря); низины суши далеко от моря и озёра — по общей маске
+        float hD=tH.z/(1.0-tH.w);
+        float oD=max(smoothstep(-2.0,-12.0,hD)*smoothstep(0.0,0.15,ocean),smoothstep(0.85,1.0,ocean));
+        ocean=mix(oD,ocean,tH.w);
+      }
+      float lum=dot(dc,vec3(0.2126,0.7152,0.0722)); dc=max(mix(vec3(lum),dc,1.22),0.0);   // чуть насыщеннее
+      dc=mix(dc,dc*vec3(0.85,1.05,1.3)+vec3(0.0006,0.004,0.014),ocean);                 // океан — глубокий синий, не чёрный
+      // вблизи (сотни км) текстура в ~5 км на пиксель расплывается — добавляем мелкую зернистость рельефа на суше
+      if(uDet>0.0&&tD.w>0.01){ float n=vn(vP*600.)*.5+vn(vP*1700.)*.3+vn(vP*4800.)*.2; dc*=mix(1.0,0.8+0.4*n,uDet*tD.w*(1.0-ocean*0.8)); }
+      float lit=max(nd,0.0), mu=max(dot(n0,vView),0.0);
+      vec3 d=dc*(0.03+1.55*pow(lit,0.8));
+      // атмосфера днём: голубая дымка, гуще к краю диска
+      float haze=(0.05+0.8*pow(1.0-mu,3.0))*(1.0-0.85*uDet);
+      d=mix(d,vec3(0.10,0.24,0.62)*(0.15+lit),haze*smoothstep(-0.05,0.3,nd0));
+      // блик Солнца на океане
+      vec3 hv=normalize(uSun+vView); float ndh=max(dot(n0,hv),0.0);
+      float glint=(pow(ndh,300.0)*1.6+pow(ndh,40.0)*0.12)*ocean*smoothstep(0.0,0.15,nd0);
+      d+=vec3(1.0,0.9,0.72)*glint;
+      // ночь: почти чёрная поверхность и огни городов (NASA Black Marble) с тёплым свечением
+      vec3 L=texture2D(uNight,vUv).rgb;
+      const vec3 NT=vec3(1.0,0.86,0.66);
+      if(tN.w<0.999) L=mix(pow(tN.rgb/(1.0-tN.w),vec3(2.2))*NT*uNgtK,L,tN.w);
+      vec3 Lg=texture2D(uNight,vUv,3.0).rgb, Lg2=texture2D(uNight,vUv,5.0).rgb;
+      if(tOn&&tN.w<0.999){   // ореол вблизи — с более грубых уровней тайлов (общая текстура 4,9 км/пкс даёт квадраты)
+        vec4 g1=det_ngt(ll,zN-2.0), g2=det_ngt(ll,zN-3.5);
+        if(g1.w<0.999) Lg=mix(pow(g1.rgb/(1.0-g1.w),vec3(2.2))*NT*uNgtK,Lg,g1.w);
+        if(g2.w<0.999) Lg2=mix(pow(g2.rgb/(1.0-g2.w),vec3(2.2))*NT*uNgtK,Lg2,g2.w);
+      }
+      vec3 lights=L*vec3(1.0,0.85,0.6)*1.4+Lg*vec3(1.0,0.6,0.25)*0.9+Lg2*vec3(0.9,0.45,0.15)*0.6;
+      lights*=uBoost*(1.0-0.6*smoothstep(-0.25,0.0,nd0));                 // в сумерках огни слабее
+      vec3 nightc=lights+dc*vec3(0.006,0.009,0.02)+vec3(0.0004,0.0008,0.002);
+      vec3 col=mix(nightc,d,day);
+      col+=vec3(1.0,0.35,0.08)*exp(-pow((nd0-0.005)/0.025,2.0))*0.065;       // красноватая полоса сумерек
+      float fres=pow(1.0-mu,4.0);
+      col+=vec3(0.15,0.35,1.0)*fres*0.5*smoothstep(-0.2,0.3,nd0);
+      gl_FragColor=vec4(col,1.0);
+      #include <colorspace_fragment>
+    }`
+});
+const earth = new THREE.Mesh(new THREE.SphereGeometry(1, 256, 192), earthMat);   // мелкая сетка — ровный горизонт вблизи
+scene.add(earth);
+// облака
+const cloudMat = new THREE.ShaderMaterial({
+  uniforms: { uCl: { value: tex.clouds }, uSun: { value: sunV }, uNear: { value: 1 } },
+  vertexShader: `varying vec2 vUv; varying vec3 vWN; void main(){ vUv=uv; vWN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `uniform sampler2D uCl; uniform vec3 uSun; uniform float uNear; varying vec2 vUv; varying vec3 vWN;
+    void main(){ float a=texture2D(uCl,vUv).a; float nd=dot(normalize(vWN),uSun); float lit=smoothstep(-0.06,0.12,nd);
+      vec3 col=mix(vec3(0.008,0.012,0.025),vec3(1.0)*(0.30+0.80*max(nd,0.0)),lit);
+      col+=vec3(1.0,0.45,0.15)*smoothstep(0.0,0.1,nd)*(1.0-smoothstep(0.1,0.32,nd))*0.30;
+      gl_FragColor=vec4(col,a*mix(0.3,0.88,lit)*uNear); }`,
+  transparent: true, depthWrite: false
+});
+const clouds = new THREE.Mesh(new THREE.SphereGeometry(1.007, 192, 128), cloudMat);
+scene.add(clouds);
+const atmo = new THREE.Mesh(new THREE.SphereGeometry(1.04, 96, 64), new THREE.ShaderMaterial({
+  uniforms: { uSun: { value: sunV } },
+  vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vWN; void main(){ vN=normalize(normalMatrix*normal); vWN=normalize(mat3(modelMatrix)*normal); vec4 m=modelViewMatrix*vec4(position,1.); vV=normalize(-m.xyz); gl_Position=projectionMatrix*m; }`,
+  fragmentShader: `uniform vec3 uSun; varying vec3 vN; varying vec3 vV; varying vec3 vWN;
+    void main(){ float f=pow(1.0-abs(dot(vN,vV)),3.0); float lit=smoothstep(-0.35,0.3,dot(vWN,uSun)); gl_FragColor=vec4(vec3(0.3,0.6,1.0)*f*(0.25+1.2*lit),f); }`,
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+}));
+scene.add(atmo);
+
+// точки объектов
+const show = [1, 1, 1, 1, 1, 1, 1];
+let catMask = 0;                    // 0 = все объекты; иначе бит выбранной категории (CATS)
+const catOk = i => !catMask || i === sel || (objs[i].cat & catMask) !== 0;       // выбранный объект остаётся видимым
+const shown = i => show[objs[i].type] && catOk(i);
+function refreshVis() {
+  const a = geo.attributes.aVis; if (!a) return;
+  // выбранный объект рисует отдельная точка selPt (SGP4 каждый кадр) — общая точка Worker скрыта
+  for (let i = 0; i < N; i++) a.array[i] = catOk(i) && i !== sel ? 1 : 0;
+  a.needsUpdate = true; mapDirty = true; orbDirty = true;
+}
+const FADE = [0.1, 0.1, 0.05, 0, 0.1, 0.1, 0];   // насколько гасим точки типа над диском Земли
+const PTS_VS = `attribute float aType; attribute float aVis; attribute vec3 aVel;
+    uniform float uPx,uPr,uDt,uMu,uAsp,uFar; uniform float uShow[7]; uniform float uSz[7]; uniform float uFade[7]; uniform vec3 uPal[7];
+    varying vec3 vC; varying float vA; varying float vSz; varying float vAng; varying float vT;
+    void main(){ int t=int(aType+.5);
+      if(uShow[t]<0.5 || aVis<0.5 || dot(position,position)<0.25){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; return; }
+      // Worker считает SGP4 раз в 0,1 с; между пересчётами точка летит по орбите сама (ряд f-g задачи двух тел, до t³)
+      vec3 p=position;
+      if(uDt!=0.0){ float r2=dot(p,p), r=sqrt(r2), u=uMu/(r2*r), sv=dot(p,aVel)/r2, t1=uDt, t2=t1*t1;
+        p=p*(1.0-0.5*u*t2+0.5*u*sv*t2*t1)+aVel*(t1-u*t2*t1/6.0); }
+      vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv;
+      // направление полёта на экране — силуэт повёрнут по ходу движения
+      vec4 c2=projectionMatrix*modelViewMatrix*vec4(p+aVel*20.0,1.);
+      vec2 sd=(c2.xy/c2.w-gl_Position.xy/gl_Position.w)*vec2(uAsp,1.0);
+      float sn=fract(sin(float(gl_VertexID)*12.9898)*43758.5453);
+      vAng=(dot(sd,sd)>1e-14 ? atan(sd.y,sd.x) : 0.0)+((t==4||t==5) ? sn*6.2832 : 0.0);   // обломки и ступени — под случайным углом
+      // над диском Земли (луч из камеры за точкой упирается в Землю) точки полупрозрачны, на фоне космоса — полная яркость
+      vec3 rd=normalize(p-cameraPosition); float tc=-dot(cameraPosition,rd), m2=dot(cameraPosition,cameraPosition)-tc*tc;
+      float over=tc>0.0 ? 1.0-smoothstep(0.55,1.0,m2) : 0.0;
+      vA=1.0-uFade[t]*over;
+      // издали — точка с потолком (россыпь, а не кляксы); вблизи — силуэт до 20 px (станции до 30)
+      float mn=t==6?4.2:(t==2||t==3?2.3:(t==4?1.6:1.75)), mx=t==6?30.0:20.0;
+      float s=4.4*uSz[t]*uPx/(-mv.z);
+      if(t==0||t==4) vA*=mix(0.82,1.0,smoothstep(mn*uPr,mn*uPr*2.0,s));
+      // uFar ≥ 1 — множитель размера (ползунок «Размер точек», вдали сильнее); точка остаётся круглой (< 11,5 px)
+      float mnF=max(mn,min(mn*uFar,11.0)), capF=max(7.0,min(7.0*uFar,11.0));
+      if(s<12.0*uPr) s=min(s,capF*uPr);               // промежуток 7–12 px пропускаем: или точка, или уже читаемый силуэт
+      gl_PointSize=clamp(s,mnF*uPr,mx*uPr); vSz=gl_PointSize; vC=uPal[t]; vT=aType; }`;
+const PTS_FS = `uniform float uPr; varying vec3 vC; varying float vA; varying float vSz; varying float vAng; varying float vT;
+    float box(vec2 p,vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
+    float shape(vec2 q,int t){                       // x — по ходу движения, y — поперёк; единицы спрайта [-1,1]
+      vec2 a=abs(q); float d;
+      if(t==6){                                      // станция: ферма поперёк, модули вдоль, четыре пары крыльев
+        d=min(box(q,vec2(0.06,0.88)),box(q,vec2(0.42,0.09)));
+        d=min(d,box(vec2(a.x-0.2,a.y-0.6),vec2(0.12,0.26)));
+      } else if(t==3){                               // геостационар: корпус, длинные узкие панели, антенна
+        d=min(box(q,vec2(0.3,0.28)),box(vec2(q.x,a.y-0.64),vec2(0.17,0.32)));
+        d=min(d,box(q,vec2(0.05,0.4))); d=min(d,length(q-vec2(0.44,0.0))-0.2);
+      } else if(t==2){                               // навигационный: корпус и две широкие панели
+        d=min(box(q,vec2(0.26,0.26)),box(vec2(q.x,a.y-0.66),vec2(0.4,0.24))); d=min(d,box(q,vec2(0.04,0.45)));
+      } else if(t==4){                               // обломок: неровный осколок
+        d=max(max(dot(q,vec2(0.0,1.0))-0.38,dot(q,vec2(-0.866,-0.5))-0.5),dot(q,vec2(0.866,-0.5))-0.28);
+        d=min(d,box(q-vec2(0.18,-0.1),vec2(0.3,0.12)));
+      } else if(t==5){                               // ступень ракеты: цилиндр с соплом
+        d=min(box(q-vec2(0.12,0.0),vec2(0.52,0.2))-0.06,box(q-vec2(-0.55,0.0),vec2(0.12,0.12+0.1*(-q.x-0.43)/0.24)));
+      } else {                                       // спутник: корпус и два крыла солнечных батарей
+        d=min(box(q,vec2(0.22,0.22)),box(vec2(q.x,a.y-0.64),vec2(0.34,0.28))); d=min(d,box(q,vec2(0.035,0.4)));
+      }
+      return d;
+    }
+    void main(){
+      vec2 pc=gl_PointCoord*2.0-1.0; pc.y=-pc.y;
+      if(vSz<11.5*uPr){                                   // маленькая — круглая точка с тёмной каймой
+        float d=length(pc)*0.5; if(d>.5) discard; float a=smoothstep(.5,.34,d);
+        gl_FragColor=vec4(mix(vec3(.0,.02,.05),vC*1.3,smoothstep(.44,.22,d)),a*vA); return; }
+      float c=cos(vAng), s=sin(vAng); vec2 q=vec2(c*pc.x+s*pc.y,-s*pc.x+c*pc.y);
+      float px=2.0/vSz, d=shape(q,int(vT+.5));
+      float a=1.0-smoothstep(0.7*px,1.7*px,d); if(a<0.01) discard;
+      gl_FragColor=vec4(mix(vec3(.0,.02,.05),vC*1.2,1.0-smoothstep(-0.3*px,0.6*px,d)),a*vA);
+    }`;
+const ptsUni = {
+  uPx: { value: 1 }, uPr: { value: 1 }, uAsp: { value: 1 }, uFar: { value: 1 }, uMu: { value: MU / (RE * RE * RE) }, uDt: { value: 0 },
+  uShow: { value: show.slice() }, uSz: { value: TYPES.map(t => t.sz) }, uFade: { value: FADE }, uPal: { value: TYPES.map(t => new THREE.Color(t.col)) }
+};
+const ptsMat = new THREE.ShaderMaterial({ uniforms: ptsUni, vertexShader: PTS_VS, fragmentShader: PTS_FS, transparent: true, depthWrite: false, blending: THREE.NormalBlending });
+// выбранный объект — своей точкой: положение SGP4 на каждый кадр, без экстраполяции (те же uniform, кроме uDt)
+const selMat = new THREE.ShaderMaterial({ uniforms: { ...ptsUni, uDt: { value: 0 } }, vertexShader: PTS_VS, fragmentShader: PTS_FS, transparent: true, depthWrite: false, blending: THREE.NormalBlending });
+let geo = new THREE.BufferGeometry(), points = null;
+
+// линия орбиты выбранного объекта
+const ORB_N = 480;
+const orbitGeo = new THREE.BufferGeometry();
+orbitGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ORB_N * 3), 3));
+const orbitLine = new THREE.Line(orbitGeo, new THREE.LineBasicMaterial({ color: 0x9fe6ff, transparent: true, opacity: .75, depthWrite: false }));
+orbitLine.frustumCulled = false; orbitLine.visible = false; scene.add(orbitLine);
+
+/* ---- Настройки вида в панели #filters (хранятся в localStorage) ---- */
+const LS = { get: k => { try { return localStorage.getItem(k); } catch (_) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} } };
+let farSize = Math.max(0, Math.min(100, +(LS.get('sat.farSize') ?? 40) || 0));   // «Размер точек», 0–100 %; 0 — как было изначально
+let orbAll = LS.get('sat.orbAll') === '1';                                      // «Все орбиты»
+let namesOn = LS.get('sat.names') !== '0';                                      // «Названия вблизи», по умолчанию включены
+// подпись получает точка, у которой ближайшая другая видимая точка на экране дальше NAMES_SEP0 px (полная яркость — от NAMES_SEP)
+const NAMES_SEP0 = 10, NAMES_SEP = 16, NAMES_MAX = 40;
+let namesT = 0;
+// множитель минимального размера точек: при любом приближении 1 + 0,8·farSize, дальше 3 R⊕ ещё растёт по логарифму расстояния
+const farMul = d => (1 + farSize / 100 * 0.8) * (1 + farSize / 50 * 0.6 * Math.min(5, Math.max(0, Math.log2(d / 3))));
+
+/* ---- Все орбиты: эллипсы задачи двух тел по положению и скорости из SGP4 (оскулирующие элементы), одна геометрия LineSegments.
+   Считает отдельный Worker; пересчёт — при смене фильтров/выбора/данных и при уходе времени на 20 мин (не чаще раза в 4 с), иначе раз в 2 мин. */
+const ORB_S = 48;                                                                   // отрезков на виток
+const ORB_REF = 4;                                                                 // ближе этого (R⊕) линии орбит ярче ∝ 1/расстояние
+const orbWorker = new Worker(URL.createObjectURL(new Blob([`
+onmessage = e => {
+  const { p, v, ty, n, mu, S, seq } = e.data, out = new Float32Array(n * S * 3), tv = new Uint8Array(n * S), TW = 6.283185307179586 / S;
+  for (let i = 0; i < n; i++) {
+    tv.fill(ty[i], i * S, i * S + S);
+    const rx = p[3*i], ry = p[3*i+1], rz = p[3*i+2], vx = v[3*i], vy = v[3*i+1], vz = v[3*i+2];
+    const r = Math.hypot(rx, ry, rz), v2 = vx*vx + vy*vy + vz*vz, a = 1 / (2 / r - v2 / mu);
+    const hx = ry*vz - rz*vy, hy = rz*vx - rx*vz, hz = rx*vy - ry*vx, h = Math.hypot(hx, hy, hz);
+    if (!(r > 0.5) || !(h > 0) || !(a > 0) || a > 200) continue;     // нет данных или незамкнутая орбита — вершины в нуле (внутри Земли)
+    const ex = (vy*hz - vz*hy) / mu - rx / r, ey = (vz*hx - vx*hz) / mu - ry / r, ez = (vx*hy - vy*hx) / mu - rz / r, ec = Math.hypot(ex, ey, ez);
+    if (!(ec < 0.99)) continue;
+    let Px = rx / r, Py = ry / r, Pz = rz / r; if (ec > 1e-7) { Px = ex / ec; Py = ey / ec; Pz = ez / ec; }
+    const nx = hx / h, ny = hy / h, nz = hz / h, Qx = ny*Pz - nz*Py, Qy = nz*Px - nx*Pz, Qz = nx*Py - ny*Px, b = a * Math.sqrt(1 - ec*ec);
+    for (let k = 0, o = i * S * 3; k < S; k++, o += 3) {              // шаг по эксцентрической аномалии
+      const E = k * TW, x = a * (Math.cos(E) - ec), y = b * Math.sin(E);
+      out[o] = Px*x + Qx*y; out[o+1] = Py*x + Qy*y; out[o+2] = Pz*x + Qz*y;
+    }
+  }
+  postMessage({ out, tv, n, seq }, [out.buffer, tv.buffer]);
+};`], { type: 'text/javascript' })));
+const orbMat = new THREE.ShaderMaterial({
+  uniforms: { uPal: ptsUni.uPal, uA: { value: 0.1 }, uFace: { value: 1 }, uEdge: { value: 0.05 }, uRef: { value: ORB_REF } },
+  // яркость — по тому, насколько слой орбит повёрнут к камере: |dot(нормаль к сфере, на камеру)|.
+  // Лицом к камере (перед диском Земли) — uA·uFace, ребром (у края диска слой LEO сливается в кольцо) — uA·uEdge.
+  // Прозрачность одной линии бывает ~0,005 — меньше шага 8-битного буфера, смешивание округлялось бы (или ничего, или пятно).
+  // Поэтому слабее 0,03 линия рисуется долей пикселей p с прозрачностью a/p (в среднем то же; шум свой у каждой орбиты vS)
+  // uA подобрана для вида всей Земли (до слоя орбит ~4 R⊕, на пиксель приходятся десятки линий). Ближе на пиксель приходится
+  // меньше линий (пропорционально расстоянию) — линия ярче в uRef/d раз; вблизи ослабление «ребром» снимается.
+  vertexShader: `attribute float aType; uniform vec3 uPal[7]; varying vec3 vC; varying vec3 vW; flat varying float vS;
+    void main(){ vC=uPal[int(aType+.5)]; vS=float(gl_VertexID/${ORB_S}); vW=position;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `uniform float uA,uFace,uEdge,uRef; varying vec3 vC; varying vec3 vW; flat varying float vS;
+    void main(){ vec3 tc=cameraPosition-vW; float d=length(tc), vF=abs(dot(normalize(vW),tc/d));
+      float g=mix(mix(uEdge,uFace,smoothstep(0.15,0.9,vF)),uFace,1.0-smoothstep(0.3,2.0,d));
+      float a=min(0.6,uA*g*clamp(uRef/d,1.0,60.0)), p=min(1.0,a/0.03);
+      if(p<1.0 && fract(sin(dot(gl_FragCoord.xy+fract(vec2(vS*0.618,vS*0.377))*997.0,vec2(12.9898,78.233)))*43758.5453)>p) discard;
+      gl_FragColor=vec4(vC,a/p); }`,
+  transparent: true, depthWrite: false, blending: THREE.NormalBlending
+});
+let orbGeo = null, orbLines = null, orbCap = 0, orbSeq = 0, orbBusy = false, orbDirty = true, orbSent = 0, orbSim = 0, orbCount = 0, posOk = false;
+function orbAlloc(cap) {                       // буферы на cap орбит; индексы строятся один раз, дальше меняются только вершины
+  if (orbLines) { scene.remove(orbLines); orbGeo.dispose(); }
+  orbCap = cap; orbGeo = new THREE.BufferGeometry();
+  orbGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cap * ORB_S * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  orbGeo.setAttribute('aType', new THREE.BufferAttribute(new Uint8Array(cap * ORB_S), 1).setUsage(THREE.DynamicDrawUsage));
+  const ix = new Uint32Array(cap * ORB_S * 2);
+  for (let i = 0, o = 0; i < cap; i++) { const b = i * ORB_S; for (let k = 0; k < ORB_S; k++) { ix[o++] = b + k; ix[o++] = b + (k + 1) % ORB_S; } }
+  orbGeo.setIndex(new THREE.BufferAttribute(ix, 1));
+  orbGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 300);
+  orbLines = new THREE.LineSegments(orbGeo, orbMat); orbLines.frustumCulled = false; orbLines.visible = false; scene.add(orbLines);
+}
+function orbSend(now) {
+  const va = geo.attributes.aVel && geo.attributes.aVel.array; if (!va) return;
+  const idx = []; for (let i = 0; i < N; i++) if (i !== sel && shown(i)) idx.push(i);   // выбранный рисует свою линию orbitLine
+  const n = idx.length, p = new Float32Array(n * 3), v = new Float32Array(n * 3), ty = new Uint8Array(n);
+  for (let j = 0; j < n; j++) { const i = idx[j]; ty[j] = objs[i].type; for (let c = 0; c < 3; c++) { p[3*j+c] = pos[3*i+c]; v[3*j+c] = va[3*i+c]; } }
+  orbBusy = true; orbDirty = false; orbSent = now; orbSim = viewT;
+  orbWorker.postMessage({ p, v, ty, n, mu: ptsUni.uMu.value, S: ORB_S, seq: ++orbSeq }, [p.buffer, v.buffer, ty.buffer]);
+}
+orbWorker.onmessage = e => {
+  orbBusy = false; const { out, tv, n, seq } = e.data;
+  if (seq !== orbSeq || !orbAll) return;
+  if (n > orbCap) orbAlloc(Math.max(n, N));
+  const pa = orbGeo.attributes.position, ta = orbGeo.attributes.aType;
+  pa.array.set(out); pa.clearUpdateRanges(); pa.addUpdateRange(0, out.length); pa.needsUpdate = true;
+  ta.array.set(tv); ta.clearUpdateRanges(); ta.addUpdateRange(0, tv.length); ta.needsUpdate = true;
+  orbGeo.setDrawRange(0, n * ORB_S * 2);
+  orbMat.uniforms.uA.value = Math.min(0.5, Math.max(0.03, 4 / Math.sqrt(Math.max(1, n))));   // чем больше орбит, тем они прозрачнее
+  orbMat.uniforms.uFace.value = Math.min(1, 34 / Math.sqrt(Math.max(1, n)));                  // тысячи орбит лицом к камере иначе сливаются в пятно
+  orbLines.visible = n > 0; orbCount = n;
+  const el = $('f-orbn'); if (el) el.textContent = fmt(n);
+};
+function orbTick(now) {
+  if (!orbAll || orbBusy || !posOk || now - orbSent < 300) return;
+  if (orbDirty || (Math.abs(viewT - orbSim) > 20 * 60e3 && now - orbSent > 4000) || now - orbSent > 120e3) orbSend(now);
+}
+function setOrbAll(on) {
+  orbAll = on; LS.set('sat.orbAll', on ? '1' : '0'); orbDirty = true;
+  if (!on && orbLines) { orbLines.visible = false; orbSeq++; }
+  const el = $('f-orbn'); if (el && !on) el.textContent = '';
+}
+
+/* ================= 3D-модели спутников: настоящий масштаб, размеры в метрах ================= */
+// Оси модели: X — по направлению движения, Y — зенит (от Земли), Z — нормаль к плоскости орбиты.
+// Рисуются вторым проходом своей камерой (свои near/far) — иначе модель в сотню метров тонет в буфере глубины сцены.
+const M2U = 1 / (RE * 1000);                         // метр → единица сцены
+const modelScene = new THREE.Scene(), modelCam = new THREE.PerspectiveCamera(45, 1, 1e-8, 1);
+const sunL = new THREE.DirectionalLight(0xfff4e6, 3.2), earthL = new THREE.DirectionalLight(0x7fa6e0, 0.5), ambL = new THREE.AmbientLight(0xb8c8ff, 0.22);
+modelScene.add(sunL, earthL, ambL);
+// та же линия орбиты во втором проходе: у модели основная камера её срезает ближней плоскостью (near ≥ 1,3 км)
+const orbitNear = new THREE.Line(orbitGeo, orbitLine.material); orbitNear.frustumCulled = false; modelScene.add(orbitNear);
+function cellTex(base, line, nx, ny) {               // солнечная батарея: тёмные элементы в светлой сетке
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256); g.strokeStyle = line; g.lineWidth = 3;
+  for (let k = 0; k <= nx; k++) { g.beginPath(); g.moveTo(k * 256 / nx, 0); g.lineTo(k * 256 / nx, 256); g.stroke(); }
+  for (let k = 0; k <= ny; k++) { g.beginPath(); g.moveTo(0, k * 256 / ny); g.lineTo(256, k * 256 / ny); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+const MAT = {
+  gold:  new THREE.MeshStandardMaterial({ color: 0xd2a04a, metalness: 0.45, roughness: 0.38 }),
+  white: new THREE.MeshStandardMaterial({ color: 0xe2e5ea, metalness: 0.05, roughness: 0.6 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0xaab0ba, metalness: 0.4, roughness: 0.4 }),
+  dark:  new THREE.MeshStandardMaterial({ color: 0x2c3038, metalness: 0.3, roughness: 0.6, side: THREE.DoubleSide }),
+  panel: new THREE.MeshStandardMaterial({ map: cellTex('#13215a', '#5a6ea8', 4, 8), metalness: 0.35, roughness: 0.3, side: THREE.DoubleSide }),
+  panelIss: new THREE.MeshStandardMaterial({ map: cellTex('#4a3220', '#b8925c', 2, 16), metalness: 0.35, roughness: 0.32, side: THREE.DoubleSide }),
+  dish:  new THREE.MeshStandardMaterial({ color: 0xf0f0ec, metalness: 0.05, roughness: 0.5, side: THREE.DoubleSide }),
+  frag:  new THREE.MeshStandardMaterial({ color: 0x9c9284, metalness: 0.45, roughness: 0.55, flatShading: true }),
+};
+function mBox(p, sx, sy, sz, m, x = 0, y = 0, z = 0) { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.position.set(x, y, z); p.add(o); return o; }
+// цилиндр вдоль оси ax; rTop — радиус на положительном конце
+function mCyl(p, r, len, m, ax, x = 0, y = 0, z = 0, rTop = r, open = false) {
+  const o = new THREE.Mesh(new THREE.CylinderGeometry(rTop, r, len, 28, 1, open), m);
+  if (ax === 'x') o.rotation.z = -Math.PI / 2; else if (ax === 'z') o.rotation.x = Math.PI / 2;
+  o.position.set(x, y, z); p.add(o); return o;
+}
+function mDish(p, diam, x, y, z, rx = 0, rz = 0) {   // параболическая антенна, вогнутой стороной вниз (−Y)
+  const R = diam * 0.85, th = Math.asin(diam / 2 / R), g = new THREE.SphereGeometry(R, 32, 8, 0, Math.PI * 2, 0, th);
+  g.translate(0, -R, 0);
+  const o = new THREE.Mesh(g, MAT.dish); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); p.add(o);
+  mCyl(o, 0.03 * diam, diam * 0.45, MAT.metal, 'y', 0, -diam * 0.25, 0);   // облучатель
+  return o;
+}
+let wings = [];                                      // крылья батарей: поворот вокруг оси крепления к Солнцу
+function mWing(p, axis, n0, x, y, z) {
+  const g = new THREE.Group(); g.position.set(x, y, z); p.add(g);
+  wings.push({ g, axis: new THREE.Vector3(...axis), n0: new THREE.Vector3(...n0) }); return g;
+}
+const MODELS = {
+  iss(b) {        // МКС: ферма 109 м поперёк движения, 8 крыльев батарей, модули вдоль движения
+    mBox(b, 1.8, 1.8, 100, MAT.metal, 0, 3.4, 0);
+    mBox(b, 0.8, 3.2, 0.8, MAT.metal, 0, 1.8, 0);
+    mCyl(b, 2.2, 7.2, MAT.white, 'x', 12.5); mCyl(b, 2.1, 8.5, MAT.white, 'x', 4.8); mCyl(b, 2.25, 5.5, MAT.white, 'x', -1.6);
+    mCyl(b, 2.05, 12.6, MAT.white, 'x', -10.6); mCyl(b, 2.1, 13, MAT.white, 'x', -23.4, 0, 0, 1.6); mCyl(b, 1.35, 7, MAT.white, 'x', -33.2);
+    mCyl(b, 2.2, 11, MAT.white, 'z', 13, 0, 7.6); mCyl(b, 2.25, 6.9, MAT.white, 'z', 13, 0, -5.6);   // Кибо, Коламбус
+    mCyl(b, 1.3, 7, MAT.white, 'y', -12, -5.3, 0);                                                  // «Союз» снизу
+    for (const z of [-14, -20, 14, 20]) mBox(b, 13, 0.12, 3.2, MAT.white, -7.5, 3.4, z);           // радиаторы
+    for (const z of [-46, -33, 33, 46]) {
+      const w = mWing(b, [0, 0, 1], [1, 0, 0], 0, 3.4, z);
+      mBox(w, 0.4, 70, 0.4, MAT.metal);
+      for (const s of [-1, 1]) mBox(w, 0.06, 32, 11.6, MAT.panelIss, 0, s * 18.5, 0);
+    }
+    for (const [x, L, W] of [[-21, 10, 2.9], [-11, 9, 3.3]]) {
+      const w = mWing(b, [0, 0, 1], [1, 0, 0], x, 0, 0);
+      for (const s of [-1, 1]) mBox(w, 0.05, W, L, MAT.panel, 0, 0, s * (2.2 + L / 2));
+    }
+  },
+  css(b) {        // Тяньгун: Т-образная — базовый модуль «Тяньхэ» и два лабораторных поперёк
+    mCyl(b, 2.1, 16.6, MAT.white, 'x', -6, 0, 0, 1.4); mCyl(b, 1.9, 3.4, MAT.white, 'x', 4);
+    for (const s of [-1, 1]) {
+      mCyl(b, 2.1, 17.9, MAT.white, 'z', 4, 0, s * 11);
+      const w = mWing(b, [0, 0, 1], [1, 0, 0], 4, 0, s * 19);
+      mBox(w, 0.3, 58, 0.3, MAT.metal);
+      for (const t of [-1, 1]) mBox(w, 0.05, 27, 4.2, MAT.panel, 0, t * 15.5, 0);
+    }
+    const w = mWing(b, [0, 0, 1], [1, 0, 0], -10, 0, 0);
+    for (const s of [-1, 1]) mBox(w, 0.05, 2.6, 10, MAT.panel, 0, 0, s * 7.2);
+    mCyl(b, 1.7, 10.6, MAT.white, 'x', -19.6);                                                      // «Тяньчжоу»
+  },
+  hst(b) {        // Хаббл: труба 13 м, две батареи, антенны на штангах
+    mCyl(b, 2.1, 13.2, MAT.metal, 'x');
+    mCyl(b, 2.15, 3.5, MAT.white, 'x', -5); mBox(b, 3.6, 0.08, 3.4, MAT.white, 7.4, 2.2, 0);
+    for (const s of [-1, 1]) {
+      const w = mWing(b, [0, 0, 1], [0, 1, 0], 0.6, 0, s * 2.2);
+      mBox(w, 0.15, 0.15, 1.2, MAT.metal, 0, 0, s * 0.6); mBox(w, 2.6, 0.04, 7.1, MAT.panel, 0, 0, s * 4.8);
+      mBox(b, 0.12, 2.6, 0.12, MAT.metal, -1.5, s * 3.3, 0); mDish(b, 1.3, -1.5, s * 4.6, 0, s < 0 ? 0 : Math.PI);
+    }
+  },
+  starlink(b) {   // Starlink: плоский корпус, антенны-решётки вниз, одна батарея
+    mBox(b, 2.8, 0.22, 1.4, MAT.metal);
+    for (const x of [-0.7, 0.7]) for (const z of [-0.36, 0.36]) mBox(b, 0.62, 0.03, 0.6, MAT.dark, x, -0.12, z);
+    mBox(b, 0.4, 0.08, 0.08, MAT.metal, -1.6, 0, 0);
+    const w = mWing(b, [1, 0, 0], [0, 1, 0], -1.8, 0, 0);
+    mBox(w, 8.6, 0.04, 2.6, MAT.panel, -4.3, 0, 0);
+  },
+  gnss(b, glo) {  // GPS / Galileo / BeiDou — коробка; ГЛОНАСС — цилиндр; антенная решётка к Земле
+    if (glo) { mCyl(b, 0.85, 3.4, MAT.gold, 'y', 0, 0.2, 0); mCyl(b, 0.95, 0.25, MAT.metal, 'y', 0, -1.55, 0); }
+    else mBox(b, 1.9, 2.4, 1.9, MAT.gold);
+    mBox(b, 1.5, 0.1, 1.5, MAT.white, 0, -1.25 - (glo ? 0.5 : 0), 0);
+    for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; mCyl(b, 0.07, 0.5, MAT.white, 'y', Math.cos(a) * 0.55, -1.55 - (glo ? 0.5 : 0), Math.sin(a) * 0.55); }
+    for (const s of [-1, 1]) {
+      const w = mWing(b, [0, 0, 1], [0, 1, 0], 0, 0, s * 1);
+      mBox(w, 0.08, 0.08, 1.4, MAT.metal, 0, 0, s * 0.7);
+      for (let k = 0; k < (glo ? 3 : 2); k++) mBox(w, 1.9, 0.04, 2.3, MAT.panel, 0, 0, s * (2.6 + k * 2.4));
+    }
+  },
+  geo(b) {        // геостационарный связной: корпус, длинные крылья север-юг, две тарелки на восток и запад
+    mBox(b, 2.4, 2.6, 3.4, MAT.gold); mBox(b, 2.5, 0.1, 3.5, MAT.white, 0, 1.35, 0);
+    for (const s of [-1, 1]) {
+      const w = mWing(b, [0, 0, 1], [0, 1, 0], 0, 0, s * 1.7);
+      mBox(w, 0.1, 0.1, 1.8, MAT.metal, 0, 0, s * 0.9);
+      for (let k = 0; k < 4; k++) mBox(w, 2.2, 0.04, 2.4, MAT.panel, 0, 0, s * (3.1 + k * 2.5));
+      mDish(b, 2.6, s * 2.2, -0.3, 0, 0, -s * 0.5);
+      mCyl(b, 0.18, 0.7, MAT.white, 'y', s * 0.6, -1.6, s * 0.8, 0.3);                               // рупоры
+    }
+    mCyl(b, 0.03, 1.6, MAT.metal, 'y', 0.8, 2.1, 1.2);
+  },
+  stage(b) {      // ступень ракеты: цилиндр, сопло, кольца
+    mCyl(b, 1.45, 9, MAT.white, 'x'); mCyl(b, 1.5, 0.7, MAT.dark, 'x', 4.6);
+    for (const x of [-2.2, 1.8]) mCyl(b, 1.47, 0.25, MAT.dark, 'x', x);
+    mCyl(b, 1.1, 2.2, MAT.dark, 'x', -5.6, 0, 0, 0.4, true); mCyl(b, 0.5, 0.6, MAT.metal, 'x', -4.6);
+  },
+  debris(b, seed) { // обломок: неровный кусок и оторванная пластина, медленно кувыркается
+    let st = seed * 9301 + 49297; const rnd = () => (st = (st * 233280 + 1) % 2147483647) / 2147483647;
+    const g = new THREE.IcosahedronGeometry(0.5, 1), p = g.attributes.position, key = new Map();
+    const k = [0.8 + rnd() * 1.2, 0.35 + rnd() * 0.5, 0.6 + rnd() * 0.8];
+    for (let i = 0; i < p.count; i++) {      // одинаковые вершины смещаем одинаково — без щелей
+      const id = [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(3)).join();
+      if (!key.has(id)) key.set(id, 0.7 + rnd() * 0.6);
+      const f = key.get(id); p.setXYZ(i, p.getX(i) * f * k[0], p.getY(i) * f * k[1], p.getZ(i) * f * k[2]);
+    }
+    g.computeVertexNormals(); b.add(new THREE.Mesh(g, MAT.frag));
+    const pl = mBox(b, 1.3, 0.03, 0.8, rnd() < 0.5 ? MAT.gold : MAT.panel, 0.5, 0.15, 0.3); pl.rotation.set(rnd() * 1.5, rnd() * 3, 0.4);
+    b.userData.spin = { axis: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(), w: 0.15 + rnd() * 0.8 };
+  },
+  small(b, eo) {  // прочие спутники: корпус, батареи; съёмочные — объектив к Земле и одно крыло
+    mBox(b, 1.4, 1.4, 1.4, MAT.gold);
+    if (eo) {
+      mCyl(b, 0.42, 0.9, MAT.dark, 'y', 0.2, -1.1, 0); mCyl(b, 0.3, 0.05, MAT.metal, 'y', 0.2, -1.56, 0);
+      const w = mWing(b, [0, 0, 1], [0, 1, 0], 0, 0, 0.7);
+      mBox(w, 0.06, 0.06, 0.5, MAT.metal, 0, 0, 0.25); for (let k = 0; k < 2; k++) mBox(w, 1.3, 0.04, 1.7, MAT.panel, 0, 0, 1.4 + k * 1.8);
+    } else for (const s of [-1, 1]) {
+      const w = mWing(b, [0, 0, 1], [0, 1, 0], 0, 0, s * 0.7);
+      mBox(w, 0.06, 0.06, 0.5, MAT.metal, 0, 0, s * 0.25); mBox(w, 1.3, 0.04, 2.6, MAT.panel, 0, 0, s * 1.8);
+    }
+    mCyl(b, 0.025, 1.3, MAT.metal, 'y', -0.5, 1.35, -0.5); mDish(b, 0.7, 0.45, -0.75, 0.4);
+  }
+};
+function modelKind(o) {
+  const n = o.name.toUpperCase();
+  if (/^ISS \(|^ISS$/.test(n)) return 'iss';
+  if (/^CSS \(|TIANHE/.test(n)) return 'css';
+  if (o.norad === 20580) return 'hst';
+  if (o.type === 4) return 'debris';
+  if (o.type === 5) return 'stage';
+  if (n.startsWith('STARLINK')) return 'starlink';
+  if (o.type === 2) return /COSMOS|GLONASS/.test(n) ? 'glonass' : 'gnss';
+  if (o.type === 3) return 'geo';
+  return o.type === 1 ? 'eo' : 'small';
+}
+function buildModel(o) {
+  const root = new THREE.Group(), body = new THREE.Group(), kind = modelKind(o);
+  root.add(body); wings = [];
+  if (kind === 'glonass' || kind === 'gnss') MODELS.gnss(body, kind === 'glonass');
+  else if (kind === 'eo' || kind === 'small') MODELS.small(body, kind === 'eo');
+  else MODELS[kind](body, o.norad);
+  const bx = new THREE.Box3().setFromObject(body), sz = bx.getSize(new THREE.Vector3()), bs = bx.getBoundingSphere(new THREE.Sphere());
+  root.userData = { kind, norad: o.norad, wings, r: bs.radius + bs.center.length(), size: Math.max(sz.x, sz.y, sz.z), spin: body.userData.spin, body };
+  root.scale.setScalar(M2U);
+  return root;
+}
+const mq = new THREE.Quaternion(), mv3 = new THREE.Vector3(), mv4 = new THREE.Vector3(), mbasis = new THREE.Matrix4();
+function poseModel() {               // положение, разворот по движению, батареи к Солнцу, свет и тень Земли
+  model.position.copy(satP);
+  mbasis.makeBasis(eT, eR, eN); model.quaternion.setFromRotationMatrix(mbasis);
+  const u = model.userData, sl = mv3.copy(sunV).applyQuaternion(mq.copy(model.quaternion).invert());
+  if (u.spin) { u.body.quaternion.setFromAxisAngle(u.spin.axis, (simMs / 1000 * u.spin.w) % (Math.PI * 2)); sl.applyQuaternion(mq.copy(u.body.quaternion).invert()); }
+  for (const w of u.wings) {
+    const sp = mv4.copy(sl).addScaledVector(w.axis, -sl.dot(w.axis)); if (sp.lengthSq() < 1e-6) continue;
+    const c = new THREE.Vector3().crossVectors(w.n0, sp);
+    w.g.quaternion.setFromAxisAngle(w.axis, Math.atan2(c.dot(w.axis), w.n0.dot(sp)));
+  }
+  const pd = satP.dot(sunV), shadow = pd < 0 && satP.lengthSq() - pd * pd < 1;     // в тени Земли
+  sunL.position.copy(sunV); sunL.intensity = shadow ? 0 : 3.2;
+  earthL.position.copy(eR).negate(); earthL.intensity = (shadow ? 0.9 : 0.15) + 0.6 * Math.max(0, eR.dot(sunV));   // в тени — подсветка «как от ночной Земли», чтобы форма читалась
+  ambL.intensity = shadow ? 0.55 : 0.22;
+}
+// плавная точка выбранного объекта (в режимах камеры у объекта; основная точка из Worker обновляется рывками)
+const selPtGeo = new THREE.BufferGeometry();
+selPtGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
+selPtGeo.setAttribute('aType', new THREE.BufferAttribute(new Float32Array(1), 1));
+selPtGeo.setAttribute('aVis', new THREE.BufferAttribute(new Float32Array([1]), 1));
+selPtGeo.setAttribute('aVel', new THREE.BufferAttribute(new Float32Array(3), 3));
+const selPt = new THREE.Points(selPtGeo, selMat); selPt.frustumCulled = false; selPt.visible = false; scene.add(selPt);
+
+/* ---- Режимы камеры: globe — вокруг Земли; inspect — у модели; fly — летим рядом по орбите ---- */
+let camMode = 'globe', modelOn = false, model = null, modelR = 1e-5, modelPx = 0, trans = null, zoomGoal = null;
+let flyAz = 0, flyEl = 0.44, flyDist = 0.015, flyGoal = null, satOk = false, selNorad = -1, modeNorad = -1;
+const satP = new THREE.Vector3(), satV = new THREE.Vector3(), eR = new THREE.Vector3(), eT = new THREE.Vector3(), eN = new THREE.Vector3();
+const camLook = new THREE.Vector3(), cP = new THREE.Vector3(), cL = new THREE.Vector3(), cU = new THREE.Vector3(), cq = new THREE.Quaternion();
+function satState(ms) {              // точное положение выбранного объекта (SGP4 в основном потоке, каждый кадр)
+  satOk = false;
+  if (sel < 0 || !selRec) return false;
+  let pv; try { pv = S.propagate(selRec, new Date(ms)); } catch (_) { return false; }
+  if (!pv.position || !isFinite(pv.position.x)) return false;
+  satP.set(pv.position.x / RE, pv.position.z / RE, -pv.position.y / RE);
+  satV.set(pv.velocity.x, pv.velocity.z, -pv.velocity.y);
+  eR.copy(satP).normalize(); eT.copy(satV).addScaledVector(eR, -satV.dot(eR)).normalize(); eN.crossVectors(eT, eR);
+  return satOk = true;
+}
+const lkS = new THREE.Vector3(), lkE = new THREE.Vector3();
+const distMin = () => modelOn ? modelR * 1.25 : 0.0015;
+const distMax = () => camMode === 'inspect' ? 0.5 : 3;
+function camPose(pos, look, up) {    // где камера в режиме у объекта: смещение в осях орбиты (назад/вбок/вверх)
+  const ce = Math.cos(flyEl), d = flyDist;
+  pos.copy(satP).addScaledVector(eT, -ce * Math.cos(flyAz) * d).addScaledVector(eN, ce * Math.sin(flyAz) * d).addScaledVector(eR, Math.sin(flyEl) * d);
+  if (pos.length() < 1 + MIN_ALT * 0.3) pos.setLength(1 + MIN_ALT * 0.3);
+  // взгляд: от направления на объект поворачиваем к центру Земли — объект чуть выше центра кадра, Земля под ним
+  // (на высоких орбитах Земля маленькая, поэтому поворот считается от угла между ними, а не фиксированным наклоном)
+  lkS.copy(satP).sub(pos); const ds = lkS.length(); lkS.divideScalar(ds); lkE.copy(pos).negate().normalize();
+  const c = Math.max(-1, Math.min(1, lkS.dot(lkE))), ang = Math.acos(c);
+  const rot = camMode === 'inspect' ? 0 : Math.min((modelOn ? 7 : 10) * D2R, ang * 0.6);
+  if (rot > 1e-4 && ang > 1e-4) lkS.multiplyScalar(Math.cos(rot) - c * Math.sin(rot) / Math.sin(ang)).addScaledVector(lkE, Math.sin(rot) / Math.sin(ang));
+  look.copy(pos).addScaledVector(lkS, ds); up.copy(eR);
+}
+function startTrans(dur = 2200) {
+  trans = { t0: performance.now(), dur, p0: camera.position.clone(), look0: camLook.clone(), up0: camera.up.clone() };
+  if (camMode === 'globe') {         // выход: над объектом, как при слежении
+    const u = satOk ? satP.clone().normalize().addScaledVector(selN, 0.6).normalize() : camera.position.clone().normalize();
+    trans.gpos = u.multiplyScalar(Math.max(2.4, (satOk ? satP.length() : 1) + 1.2));
+  }
+  controls.enabled = false;
+}
+function stepTrans(now) {            // плавный перелёт камеры: по дуге вокруг Земли, у объекта — приближение по логарифму
+  const k = Math.min(1, (now - trans.t0) / trans.dur), sm = x => x * x * (3 - 2 * x);
+  const eB = sm(Math.min(1, k / 0.65)), eF = sm(Math.max(0, Math.min(1, (k - 0.5) / 0.5))), eL = sm(k);
+  let near = false;
+  if (camMode === 'globe') { cP.copy(trans.gpos); cL.set(0, 0, 0); cU.set(0, 1, 0); }
+  else { camPose(cP, cL, cU); near = true; }
+  let A = cP, dG = 0, dA = 0;
+  if (near) {                        // точка подхода на расстоянии ≥ 0,02 (если камера была дальше)
+    dG = cP.distanceTo(satP); dA = Math.max(dG, Math.min(0.02, trans.p0.distanceTo(satP)));
+    A = mv3.copy(cP).sub(satP).multiplyScalar(dA / dG).add(satP);
+  }
+  const r0 = trans.p0.length(), r1 = A.length();
+  cq.setFromUnitVectors(mv4.copy(trans.p0).normalize(), A.clone().normalize());
+  const q = new THREE.Quaternion().slerp(cq, eB);
+  camera.position.copy(trans.p0).normalize().applyQuaternion(q).multiplyScalar(r0 + (r1 - r0) * eB);
+  if (near) camera.position.sub(satP).multiplyScalar(Math.pow(dG / dA, eF)).add(satP);
+  camLook.copy(trans.look0).lerp(cL, eL);
+  camera.up.copy(trans.up0).lerp(cU, eL); if (camera.up.lengthSq() < 1e-6) camera.up.copy(cU); camera.up.normalize();
+  camera.lookAt(camLook);
+  if (k >= 1) {
+    trans = null;
+    if (camMode === 'globe') { camera.up.set(0, 1, 0); controls.target.set(0, 0, 0); controls.enabled = true; camLook.set(0, 0, 0); }
+  }
+}
+function makeModel() { dropModel(); model = buildModel(objs[sel]); modelScene.add(model); modelR = model.userData.r * M2U; }
+function dropModel() { if (!model) return; modelScene.remove(model); model.traverse(c => c.geometry && c.geometry.dispose()); model = null; }
+function camUI() {
+  const cm = $('c-model'), cf = $('c-fly');
+  cm.classList.toggle('on', modelOn); cm.textContent = T(modelOn ? 'card.modelOn' : 'card.model');
+  cf.classList.toggle('on', camMode === 'fly'); cf.textContent = T(camMode === 'fly' ? 'card.flyOn' : 'card.fly');
+  card.classList.toggle('cam', camMode !== 'globe');
+  $('flyhud').style.display = camMode === 'globe' ? 'none' : 'flex';
+  hudT = 0;
+}
+// m: globe | inspect | fly; model: включить/выключить модель; instant — без перелёта (при смене выбора, перелёте к месту)
+function setMode(m, model_, instant) {
+  if (model_ !== undefined) modelOn = model_;
+  if (m === 'inspect') modelOn = true;
+  if (m !== 'globe' && (sel < 0 || !satState(simMs))) m = 'globe';
+  if (m === 'globe') modelOn = false;
+  const was = camMode; camMode = m; zoomGoal = flyGoal = null;
+  if (modelOn) { if (!model || model.userData.norad !== objs[sel].norad) makeModel(); } else dropModel();
+  if (m !== 'globe') {
+    setFollow(false); flyAnim = null; camAnim = null;
+    if (was !== m || modeNorad !== selNorad) {          // исходный ракурс: новый режим или другой объект
+      const hi = satP.length() > 1.5;
+      flyAz = m === 'inspect' ? Math.sign(eN.dot(sunV) || 1) * 1.0 : 0; flyEl = m === 'inspect' ? 0.4 : hi ? 1.13 : 0.44;
+    }
+    flyDist = modelOn ? modelR * (m === 'inspect' ? 3.2 : 4) : 0.015;
+    modeNorad = selNorad;
+    startTrans();
+  } else if (was !== 'globe') {
+    if (instant) { trans = null; camera.up.set(0, 1, 0); controls.target.set(0, 0, 0); camLook.set(0, 0, 0); controls.enabled = true; }
+    else startTrans();
+  }
+  refreshVis(); camUI();
+}
+$('c-model').onclick = () => {
+  if (camMode === 'globe') setMode('inspect');
+  else if (camMode === 'inspect') setMode('globe', false);
+  else setMode('fly', !modelOn);
+};
+$('c-fly').onclick = () => camMode === 'fly' ? setMode(modelOn ? 'inspect' : 'globe') : setMode('fly');
+$('fh-x').onclick = () => setMode('globe');
+addEventListener('keydown', e => { if (e.key === 'Escape' && camMode !== 'globe' && document.activeElement?.tagName !== 'INPUT' && !document.querySelector('.modal.on')) setMode('globe'); });
+canvas.addEventListener('pointermove', e => {       // мышь в режимах у объекта: ракурс вокруг него
+  if (camMode === 'globe' || !pointerDown || trans) return;
+  flyAz += e.movementX * 0.006; flyEl = Math.max(-1.4, Math.min(1.4, flyEl + e.movementY * 0.006));
+});
+canvas.addEventListener('wheel', e => {             // колесо: у Земли — по высоте над поверхностью, у объекта — расстояние до него
+  e.preventDefault();
+  const f = Math.exp(Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 240) * 0.0022);
+  if (camMode !== 'globe') { if (!trans) flyGoal = Math.min(distMax(), Math.max(distMin(), (flyGoal ?? flyDist) * f)); return; }
+  if (trans) return;
+  camAnim = flyAnim = null;
+  const alt = Math.min(599, Math.max(MIN_ALT, (zoomGoal ?? camera.position.length() - 1) * f));
+  if (follow && sel >= 0 && f < 1 && 1 + alt < pos3(sel).length() + 1) setFollow(false);
+  zoomGoal = alt;
+}, { passive: false });
+const pos3 = i => new THREE.Vector3(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
+let hudT = 0;
+const fmtDU = u => { const m = u * RE * 1000; return m < 1000 ? fmt(m) + ' ' + T('u.m') : m < 1e5 ? fmt(m / 1000, 1) + ' ' + T('u.km') : fmt(m / 1000) + ' ' + T('u.km'); };
+function updateHud() {
+  if (camMode === 'globe' || sel < 0) return;
+  const o = objs[sel], h = selGeo ? T('hud.alt', { h: fmt(selGeo.h) }) : '';
+  const k = model ? model.userData.kind : modelKind(o);
+  $('fh-t').innerHTML = camMode === 'fly'
+    ? T('hud.fly', { n: esc(o.name), h, d: fmtDU(flyDist) })
+    : T('hud.model', { n: esc(o.name), k: T('kind.' + k), s: fmt(model ? model.userData.size : 0), d: fmtDU(flyDist) });
+}
+
+/* ================= Кэш (IndexedDB) ================= */
+const idb = (() => {
+  let p; const open = () => p ||= new Promise((res, rej) => { const r = indexedDB.open('sat-tracker', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('kv', mode); const q = fn(t.objectStore('kv')); t.oncomplete = () => res(q.result); t.onerror = () => rej(q.error || t.error); t.onabort = () => rej(t.error || q.error || new Error('IndexedDB: abort')); }); };
+  const raw = { set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)),
+    // запись может испортиться (Chromium: «Data lost due to missing file» — пропал файл большого значения);
+    // такую удаляем, иначе она так и висит, а данные берутся из файла или сети
+    get: k => tx('readonly', s => s.get(k)).catch(e => { if (e?.name === 'NotReadableError') { console.warn('IndexedDB: испорчена запись', k); raw.del(k).catch(() => {}); return null; } throw e; }) };
+  raw.drop = raw.del;
+  // Настольная версия: копия кэша ещё и в файлах (%APPDATA%\sputniki-zemli\data-cache) — IndexedDB привязан к origin,
+  // а origin меняется вместе с портом; файлы — нет. Читаем IndexedDB, нет там — файл; пишем в оба.
+  const fc = window.appCache; if (!fc) return raw;
+  const copied = new Set();
+  return {
+    async get(k) {
+      const v = await raw.get(k).catch(() => null);
+      if (v != null) { if (!copied.has(k)) { copied.add(k); fc.set(k, v).catch(() => {}); } return v; }
+      const f = await fc.get(k).catch(() => null);
+      if (f != null) { copied.add(k); raw.set(k, f).catch(() => {}); }
+      return f ?? null;
+    },
+    set(k, v) { copied.add(k); return Promise.all([raw.set(k, v), fc.set(k, v)]); },
+    drop(k) { copied.delete(k); return Promise.all([raw.del(k).catch(() => {}), fc.set(k, null).catch(() => {})]); },
+  };
+})();
+
+// кэш и сеть не должны вешать запуск: у чтения кэша и у запроса есть предел времени
+const idbGet = k => Promise.race([idb.get(k), new Promise(r => setTimeout(() => r(null), 5000))]).catch(() => null);
+// запись данных {time, text}: испорченную (обрезанный файл, чужое значение) удаляем и считаем, что кэша нет — иначе каждый запуск падает на ней
+async function idbText(k) {
+  const c = await idbGet(k);
+  if (c == null) return null;
+  if (typeof c === 'object' && typeof c.text === 'string' && Number.isFinite(c.time)) return c;
+  console.warn('Кэш: испорчена запись', k); idb.drop(k).catch(() => {}); return null;
+}
+async function fetchText(url, ms) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try { const r = await fetch(url, { signal: ac.signal }); return { r, text: await r.text() }; }
+  catch (e) { throw ac.signal.aborted ? new Error(T('net.timeout', { s: ms / 1000 })) : e; }
+  finally { clearTimeout(t); }
+}
+// anyAge: взять кэш любой давности (старт — сразу из кэша, свежие данные догружаются в фоне)
+async function getTLE(url) {
+  const { r, text } = await fetchText(url, 30000);
+  if (!r.ok || !/^1 /m.test(text)) throw new Error(text.slice(0, 120) || 'HTTP ' + r.status);
+  return text;
+}
+// CelesTrak, при отказе — зеркало; без кэша (hurry) зеркало спрашивается и через 8 с молчания CelesTrak (заблокирован — ждать 21–30 с)
+async function netTLE(g, hurry) {
+  let ok = false;
+  const ct = getTLE(CT + g).then(t => (ok = true, { text: t }));
+  const wait = new Promise(r => hurry && setTimeout(r, 8000));
+  const mir = Promise.race([ct.catch(() => {}), wait]).then(() => { if (ok) throw 0; return getTLE(TLE_MIRROR + g + '.txt'); })
+    .then(t => ({ text: t, mirror: true }));
+  try { return await Promise.any([ct, mir]); } catch (e) { throw e.errors?.[0] || e; }
+}
+// встроенный набор: только когда нет ни кэша, ни сети (или при старте без кэша — сразу, сеть догрузит фоном)
+async function snapTLE(g) {
+  try {
+    const { r, text } = await fetchText(TLE_SNAP + g + '.txt', 15000);
+    const h = /^# \S+ (\S+)/.exec(text), time = h && Date.parse(h[1]);
+    return r.ok && time && /^1 /m.test(text) ? { time, text, stale: true, snap: true } : null;
+  } catch (e) { return null; }
+}
+async function loadGroup(g, force, anyAge) {
+  const c = await idbText('g:' + g);
+  if (c && !force) { const fresh = Date.now() - c.time < TTL; if (fresh || anyAge) return fresh ? c : { ...c, stale: true }; }
+  if (!c && anyAge) { const s = await snapTLE(g); if (s) return s; }
+  try {
+    const { text, mirror } = await netTLE(g, !c);
+    const v = { time: Date.now(), text, net: true, mirror }; idb.set('g:' + g, { time: v.time, text }).catch(() => {}); return v;
+  } catch (e) {
+    if (c) return { ...c, stale: true, fail: true };
+    if (!N) { const s = await snapTLE(g); if (s) return { ...s, fail: true }; }     // список уже есть — встроенный набор ничего не добавит
+    throw e;
+  }
+}
+
+function classify(name, l2) {
+  const n = name.toUpperCase();
+  if (/^ISS \(ZARYA\)|^CSS \(TIANHE\)/.test(n)) return 6;
+  if (/\bDEB\b|DEBRIS|^TBA - TO BE ASSIGNED/.test(n)) return 4;
+  if (/R\/B/.test(n)) return 5;
+  const mm = parseFloat(l2.slice(52, 63)), inc = parseFloat(l2.slice(8, 16));
+  const h = Math.cbrt(MU / (mm * 2 * Math.PI / 86400) ** 2) - RE;
+  if (h > 30000) return 3; if (h > 8000) return 2;
+  return inc > 80 && inc < 110 ? 1 : 0;
+}
+function parseTLE(text, group, out, seen) {
+  const L = text.split(/\r?\n/);
+  for (let i = 0; i < L.length - 1; i++) {
+    const l1 = L[i], l2 = L[i + 1];
+    if (!(l1.startsWith('1 ') && l2.startsWith('2 '))) continue;
+    const norad = +l1.slice(2, 7);
+    const name = (i > 0 && !/^[12] /.test(L[i - 1]) ? L[i - 1].trim().replace(/^0 /, '') : '') || 'NORAD ' + norad;
+    i++;
+    if (seen.has(norad)) continue;
+    if (Date.now() - epochOf(l1) > 365 * 864e5) continue;      // элементы старше года: положение — фантазия SGP4
+    seen.add(norad);
+    let type = classify(name, l2); if (GROUPS.includes(group) && group !== 'active' && type !== 5) type = 4;
+    out.push({ name, norad, intl: l1.slice(9, 17).trim(), l1: l1.trimEnd(), l2: l2.trimEnd(), type, cat: group === 'active' ? 1 : 0 });
+  }
+}
+
+/* ================= Вычисления в фоне (Web Worker, SGP4) ================= */
+const worker = new Worker(URL.createObjectURL(new Blob([`
+importScripts('${SATJS}');
+let recs = [];
+onmessage = e => {
+  const m = e.data;
+  if (m.init) { recs = m.init.map(t => { try { return satellite.twoline2satrec(t[0], t[1]); } catch (_) { return null; } }); return; }
+  const d = new Date(m.t), n = recs.length, p = new Float32Array(n * 3), v = new Float32Array(n * 3), R = ${RE};
+  for (let i = 0; i < n; i++) {
+    const s = recs[i]; let r = null;
+    let w = null;
+    if (s) { try { const pv = satellite.propagate(s, d); r = pv.position; w = pv.velocity; } catch (_) {} }
+    if (r && isFinite(r.x)) { p[3*i] = r.x / R; p[3*i+1] = r.z / R; p[3*i+2] = -r.y / R; }
+    if (w && isFinite(w.x)) { v[3*i] = w.x / R; v[3*i+1] = w.z / R; v[3*i+2] = -w.y / R; }
+  }
+  postMessage({ t: m.t, p, v, gen: m.gen }, [p.buffer, v.buffer]);
+};`], { type: 'text/javascript' })));
+
+let objs = [], N = 0, pos = new Float32Array(0), gen = 0, busy = false, lastReq = 0, dataTime = 0, dataStale = false, dataMissing = [], dataFail = false, dataSnap = false, dataMirror = false;
+const byType = [[], [], [], [], [], [], []];
+let simMs = Date.now(), speed = 1, viewT = simMs;
+
+worker.onmessage = e => {
+  busy = false;
+  if (e.data.gen !== gen) return;
+  pos = e.data.p; viewT = e.data.t; posOk = true;
+  if (points) { geo.attributes.position.array.set(pos); geo.attributes.position.needsUpdate = true; geo.attributes.aVel.array.set(e.data.v); geo.attributes.aVel.needsUpdate = true; }
+  mapDirty = true;
+};
+
+function applyData(list) {
+  const keep = sel >= 0 ? objs[sel].norad : 25544;
+  objs = list; N = list.length; gen++;
+  byType.forEach(a => a.length = 0); list.forEach((o, i) => byType[o.type].push(i));
+  worker.postMessage({ init: list.map(o => [o.l1, o.l2]) });
+  if (points) { scene.remove(points); geo.dispose(); }
+  geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+  geo.setAttribute('aType', new THREE.BufferAttribute(new Float32Array(list.map(o => o.type)), 1));
+  geo.setAttribute('aVis', new THREE.BufferAttribute(new Float32Array(N).fill(1), 1));
+  geo.setAttribute('aVel', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 100);
+  points = new THREE.Points(geo, ptsMat); points.frustumCulled = false; scene.add(points);
+  pos = new Float32Array(N * 3); busy = false; posOk = false; orbDirty = true;
+  mapXY = new Float32Array(N * 2);
+  buildFilters();
+  const k = list.findIndex(o => o.norad === keep);
+  select(k, sel < 0 && k >= 0);
+  refreshVis();
+}
+
+/* ---- Space-Track (только настольная версия: у сервера нет CORS; пароль знает лишь оболочка программы) ---- */
+const ST_TTL = 3600e3;               // правило Space-Track: полный каталог не чаще раза в час
+let stInfo = { on: false };          // {on, user, count, added, updated, time, stale, err}
+// каталог Space-Track пора обновить (раз в час; при запуске он не запрашивается — догружается фоном)
+const stDue = () => stInfo.on && !(Date.now() - (stInfo.time || 0) < ST_TTL);
+async function loadST(mode) {
+  const api = window.appSpaceTrack;
+  if (!api) return null;
+  const s = await api.status();
+  if (!s.ok || !s.status.connected) { stInfo = { on: false, avail: true }; return null; }
+  stInfo = { on: true, avail: true, user: s.status.user };
+  const c = await idbText('st:gp');
+  if (c && Date.now() - c.time < ST_TTL) return c;
+  // запуск не ждёт сети: каталог (до 3 мин) — кэш любой давности сейчас, свежий — в фоне (bgLoad по stDue)
+  if (mode === 'start') return c ? { ...c, stale: true } : null;
+  const r = await api.catalog();
+  if (r.ok) { const v = { time: Date.now(), text: r.text }; idb.set('st:gp', v).catch(() => {}); return { ...v, net: true }; }
+  stInfo.err = r;
+  if (r.code === 'AUTH') stInfo.authFail = true;
+  return c ? { ...c, stale: true } : null;
+}
+// Добавляет объекты Space-Track, которых нет в списке (по номеру NORAD); общие объекты берут более свежие элементы.
+function mergeST(out, text) {
+  const tmp = []; parseTLE(text, 'st', tmp, new Set());
+  const idx = new Map(out.map((o, i) => [o.norad, i])); let added = 0, updated = 0;
+  for (const o of tmp) {
+    const i = idx.get(o.norad);
+    if (i === undefined) { o.src = 'ST'; out.push(o); added++; }
+    else if (epochOf(o.l1) > epochOf(out[i].l1)) { out[i].l1 = o.l1; out[i].l2 = o.l2; updated++; }
+  }
+  return { count: tmp.length, added, updated };
+}
+
+// mode: 'start' — кэш любой давности; 'bg' — фоновое обновление: если из сети ничего нового, список не пересобирается
+let loadingP = null;
+function loadAll(force, mode) { return loadingP ||= loadAllNow(force, mode).finally(() => loadingP = null); }
+async function loadAllNow(force, mode) {
+  const out = [], seen = new Set(), missing = []; let oldest = Infinity, stale = false, errs = 0, net = false, snap = false, mir = false;
+  const anyAge = mode === 'start';
+  setLoad(T('load.data'));
+  const cg = [];
+  for (const [c, gs] of Object.entries(CAT_GROUPS)) gs.forEach(g => cg.push([CATS.find(k => k.id === c).bit, g]));
+  const cgP = Promise.allSettled(cg.map(([, g]) => loadGroup(g, force, anyAge)));     // параллельно с основными группами
+  const got = await Promise.allSettled(GROUPS.map(g => loadGroup(g, force, anyAge)));
+  got.forEach((r, k) => {
+    if (r.status === 'fulfilled') {
+      // сбой разбора одной группы — группа пропущена (как сетевая ошибка), а не весь запуск
+      try { parseTLE(r.value.text, GROUPS[k], out, seen); } catch (e) { errs++; missing.push(GROUPS[k]); console.warn('CelesTrak', GROUPS[k], e); idb.drop('g:' + GROUPS[k]).catch(() => {}); return; }
+      oldest = Math.min(oldest, r.value.time); stale ||= !!r.value.stale; net ||= !!r.value.net; snap ||= !!r.value.snap; mir ||= !!r.value.mirror;
+    }
+    else { errs++; missing.push(GROUPS[k]); console.warn('CelesTrak', GROUPS[k], r.reason?.message); }
+  });
+  // CelesTrak не ответил (данные — из старого кэша) — для строки статуса
+  const fail = got.some(r => r.value?.fail);
+  // категории: группы только тегируют (недостающие объекты добавляются как обычные); сбой группы не ломает загрузку
+  const idx = new Map(out.map(o => [o.norad, o]));
+  const cgot = await cgP;
+  const stPrev = stInfo;
+  let st = null;
+  try { st = await loadST(mode); } catch (e) { console.warn('Space-Track', e); stInfo.err = { error: String(e && e.message || e) }; }
+  // фон: ни CelesTrak, ни Space-Track не дали нового — список не пересобираем (Space-Track проверяется и без новостей CelesTrak)
+  if (mode === 'bg' && N && !net && !cgot.some(r => r.value?.net) && !st?.net && missing.length >= dataMissing.length) {
+    stInfo = { ...stPrev, on: stInfo.on, err: stInfo.err, authFail: stInfo.authFail }; dataStale = true; dataFail = fail; return;
+  }
+  cgot.forEach((r, k) => {
+    if (r.status !== 'fulfilled') { console.warn('CelesTrak', cg[k][1], r.reason?.message); return; }
+    const tmp = []; try { parseTLE(r.value.text, 'cat', tmp, new Set()); } catch (e) { console.warn('CelesTrak', cg[k][1], e); return; }
+    for (const o of tmp) { const e = idx.get(o.norad); if (e) e.cat |= cg[k][0]; else { o.cat = cg[k][0]; out.push(o); idx.set(o.norad, o); } }
+  });
+  if (st) {
+    const m = mergeST(out, st.text);
+    Object.assign(stInfo, m, { time: st.time, stale: !!st.stale });
+    if (oldest === Infinity) oldest = st.time;
+  }
+  if (!out.length) throw Object.assign(new Error(T('load.noData')), { i18n: 'load.noData' });
+  // признаки по имени/типу — работают и для объектов Space-Track (у них нет группы)
+  for (const o of out) {
+    if (o.type === 4 || o.type === 5) o.cat |= 2;
+    if (o.name.startsWith('STARLINK')) o.cat |= 4;
+    else if (o.type !== 4 && o.type !== 5 && COMM_RE.test(o.name)) o.cat |= 32;
+    if (o.cat & 4) o.cat &= ~32;
+  }
+  if (oldest === Infinity) oldest = Date.now();
+  dataTime = oldest; dataStale = stale || errs > 0; dataMissing = missing; dataFail = fail; dataSnap = snap; dataMirror = mir;
+  applyData(out);
+}
+
+/* ================= Солнце, звёздное время ================= */
+function sunECI(ms) {
+  const n = ms / 864e5 + 2440587.5 - 2451545.0;
+  const L = (280.460 + 0.9856474 * n) * D2R, g = (357.528 + 0.9856003 * n) * D2R;
+  const lam = L + (1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * D2R, eps = (23.439 - 4e-7 * n) * D2R;
+  return [Math.cos(lam), Math.cos(eps) * Math.sin(lam), Math.sin(eps) * Math.sin(lam)];
+}
+const wrapPi = a => ((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+let gmst = 0, sunLat = 0, sunLon = 0;
+function updateSky(t = viewT) {     // у объекта (камера движется плавно) Земля поворачивается по точному времени кадра
+  const d = new Date(t);
+  gmst = S.gstime(d);
+  earth.rotation.y = gmst; clouds.rotation.y = gmst + (t / 3.6e6) * 0.0035;
+  const cd = camera.position.length();
+  earthMat.uniforms.uBoost.value = 1 + 1.4 * Math.min(1, Math.max(0, (cd - 1.6) / 4.4));
+  earthMat.uniforms.uDet.value = 1 - Math.min(1, Math.max(0, (cd - 1.05) / 0.2));
+  cloudMat.uniforms.uNear.value = 0.3 + 0.7 * Math.min(1, Math.max(0, (cd - 1.03) / 0.12));   // у поверхности размытые облака (4 км/пкс) не закрывают детальную Землю
+  atmo.material.side = cd < 1.04 ? THREE.BackSide : THREE.FrontSide;   // внутри слоя атмосферы — светится дальняя сторона (дымка у горизонта)
+  const s = sunECI(t);
+  sunV.set(s[0], s[2], -s[1]).normalize();
+  sunLat = Math.asin(s[2]); sunLon = wrapPi(Math.atan2(s[1], s[0]) - gmst);
+}
+
+/* ================= Выбор объекта ================= */
+let selDeep = -1;
+let orbitT = null, sel = -1, selRec = null, follow = false, trackT = -1e15, track = [], footR = 0, selGeo = null;
+const selN = new THREE.Vector3(0, 1, 0);
+const card = $('card');
+function select(i, fly) {
+  if (selDeep >= 0) { selDeep = -1; card.classList.remove('deep'); $('c-more').textContent = T('card.more'); }
+  const prevSel = sel, prevNorad = selNorad; sel = i; trackT = -1e15; track = []; orbitT = null;
+  selNorad = i >= 0 ? objs[i].norad : -1;
+  if (i < 0 && camMode !== 'globe') setMode('globe', false, true);
+  if ((catMask || camMode !== 'globe') && prevSel !== i) refreshVis();
+  if (i < 0) { selRec = null; card.style.display = 'none'; orbitLine.visible = false; $('sel').style.display = 'none'; follow = false; afterSelect(); return; }
+  const o = objs[i];
+  try { selRec = S.twoline2satrec(o.l1, o.l2); } catch (_) { selRec = null; }
+  // в режиме «Модель»/«Лететь вместе» клик по другому объекту переносит камеру к нему
+  if (camMode !== 'globe' && o.norad !== prevNorad) setMode(camMode, modelOn);
+  card.style.display = 'block';
+  $('c-name').textContent = o.name;
+  $('c-dot').style.color = TYPES[o.type].col;
+  $('c-sub').textContent = `NORAD ${o.norad} · ${o.intl || '—'} · ${TYPES[o.type].name}`;
+  $('c-more').href = `https://www.n2yo.com/satellite/?s=${o.norad}`;
+  $('sel').querySelector('.lbl').textContent = o.name;
+  if (fly && camMode === 'globe') setFollow(true);
+  cardCity = -2; updateCard(); afterSelect();
+}
+function setFollow(v) { if (v) flyAnim = null; follow = v;$('c-follow').classList.toggle('on', v); $('c-follow').textContent = T(v ? 'card.following' : 'card.follow'); }
+$('c-follow').onclick = () => setFollow(!follow);
+$('c-close').onclick = () => select(-1);
+
+const TLE_OLD = 14 * 864e5;      // элементы старше — пометка «положение неточно»; старше года объект не загружается (parseTLE)
+function epochOf(l1) {
+  const yy = +l1.slice(18, 20), doy = parseFloat(l1.slice(20, 32));
+  return Date.UTC(yy < 57 ? 2000 + yy : 1900 + yy, 0, 1) + (doy - 1) * 864e5;
+}
+const fmt = (v, d = 0) => v.toLocaleString(I18N.locale, { minimumFractionDigits: d, maximumFractionDigits: d });
+function ago(ms) { const m = Math.round(Math.abs(ms) / 6e4); if (m < 60) return m + ' ' + T('u.min'); const h = m / 60; if (h < 48) return fmt(h, 1) + ' ' + T('u.h'); return fmt(h / 24, 1) + ' ' + T('u.d'); }
+const stErrText = e => !e ? '' : e.key ? T(e.key, { a: e.arg }) : String(e.error || '');   // ошибки Space-Track из main — по ключу на языке интерфейса
+
+function updateCard() {
+  if (sel < 0) return;
+  const dl = $('c-dl');
+  let pv = null, d = new Date(viewT);
+  if (selRec) try { pv = S.propagate(selRec, d); } catch (_) {}
+  // нет решения SGP4 (сошёл с орбиты, битые элементы): город прошлого объекта, режимы и пролёты не показываем
+  card.classList.toggle('nosol', !pv?.position);
+  if (!pv?.position) { dl.innerHTML = `<dt>${T('dl.status')}</dt><dd>${T('dl.noSol')}</dd>`; selGeo = null; if (follow) setFollow(false); return; }
+  const g = S.eciToGeodetic(pv.position, S.gstime(d));
+  const lat = g.latitude * R2D, lon = g.longitude * R2D, h = g.height;
+  const v = Math.hypot(pv.velocity.x, pv.velocity.y, pv.velocity.z);
+  const n = selRec.no / 60, a = Math.cbrt(MU / (n * n)), e = selRec.ecco;
+  const per = 2 * Math.PI / selRec.no, ep = epochOf(objs[sel].l1);
+  selGeo = { lat, lon, h };
+  const P = pv.position, Vv = pv.velocity; // нормаль плоскости орбиты (для ракурса камеры)
+  selN.set(P.y * Vv.z - P.z * Vv.y, P.x * Vv.y - P.y * Vv.x, -(P.z * Vv.x - P.x * Vv.z)).normalize();
+  footR = Math.acos(RE / (RE + Math.max(h, 1)));
+  // ближайший город к подспутниковой точке (кнопку не пересоздаём, иначе клик теряется)
+  const nc = nearestCity(lat, lon);
+  if (nc && nc.i !== cardCity) { cardCity = nc.i; $('c-city').textContent = cityName(nc.c) + ', ' + countryName(nc.c.cc); }
+  if (nc) $('c-cityd').textContent = '· ' + fmt(nc.d) + ' ' + T('u.km') + (nc.d > 800 ? T('card.farCity') : '');
+  const km = T('u.km');
+  dl.innerHTML = `
+    <dt>${T('dl.alt')}</dt><dd>${fmt(h)} ${km}</dd>
+    <dt>${T('dl.speed')}</dt><dd>${fmt(v, 2)} ${T('u.kms')} (${fmt(v * 3600)} ${T('u.kmh')})</dd>
+    <dt>${T('dl.over')}</dt><dd>${fmtLL(lat, lon)}</dd>
+    <dt>${T('dl.pa')}</dt><dd>${fmt(a * (1 - e) - RE)} / ${fmt(a * (1 + e) - RE)} ${km}</dd>
+    <dt>${T('dl.inc')}</dt><dd>${fmt(selRec.inclo * R2D, 2)}°</dd>
+    <dt>${T('dl.per')}</dt><dd>${per < 300 ? fmt(per, 1) + ' ' + T('u.min') : fmt(per / 60, 2) + ' ' + T('u.h')}</dd>
+    <dt>${T('dl.tle')}</dt><dd${Math.abs(viewT - ep) > TLE_OLD ? ' class="old"' : ''}>${new Date(ep).toISOString().slice(0, 16).replace('T', ' ')} UTC, ${T('ago', { t: ago(viewT - ep) })}${Math.abs(viewT - ep) > TLE_OLD ? '<br>' + T('dl.tleOld') : ''}</dd>`;
+}
+
+// 3D-орбита: оборот вокруг текущего положения (пол-оборота назад и вперёд), точки сгущаются к объекту по степени 2,2 —
+// у самого объекта шаг доли секунды, поэтому даже в упор модель сидит точно на линии. Вершины — относительно центра
+// (точность float32 вблизи), центр — сам объект в момент расчёта. Вблизи пересчитываем каждый кадр (480 × SGP4 ≈ 0,7 мс).
+function orbitGap() {
+  if (camMode !== 'globe' || camera.position.distanceTo(satP) < 0.6) return 0;
+  return 2 * Math.PI / selRec.no * 6e4 / 400;
+}
+function computeOrbit(ms) {
+  if (!selRec || !satOk) { orbitLine.visible = false; return; }
+  orbitT = ms;
+  const per = 2 * Math.PI / selRec.no * 60, arr = orbitGeo.attributes.position.array; let ok = 0;
+  orbitLine.position.copy(satP);
+  for (let k = 0; k < ORB_N; k++) {
+    const x = k / (ORB_N - 1) * 2 - 1, dt = 0.5 * per * Math.sign(x) * Math.pow(Math.abs(x), 2.2);
+    let pv = null; try { pv = S.propagate(selRec, new Date(ms + dt * 1000)).position; } catch (_) {}
+    if (pv && isFinite(pv.x)) { arr[k * 3] = pv.x / RE - satP.x; arr[k * 3 + 1] = pv.z / RE - satP.y; arr[k * 3 + 2] = -pv.y / RE - satP.z; ok++; }
+    else if (k) arr.copyWithin(k * 3, (k - 1) * 3, k * 3);
+  }
+  orbitGeo.attributes.position.needsUpdate = true; orbitLine.visible = ok > 2;
+}
+function eciToView(p, out, k) { out[k] = p.x / RE; out[k + 1] = p.z / RE; out[k + 2] = -p.y / RE; }
+function computeTrack() {
+  trackT = viewT;
+  const per = 2 * Math.PI / selRec.no; // мин
+  computeOrbit(simMs);
+  // трасса на карте: пол-оборота назад и полтора вперёд (не больше суток)
+  track = [];
+  const span = Math.min(per * 2, 1440), from = -Math.min(per * 0.5, 360), steps = 360;
+  for (let k = 0; k <= steps; k++) {
+    const tm = viewT + (from + span * k / steps) * 6e4, d = new Date(tm), pv = S.propagate(selRec, d);
+    if (!pv.position) continue;
+    const g = S.eciToGeodetic(pv.position, S.gstime(d));
+    track.push([g.longitude * R2D, g.latitude * R2D, tm > viewT]);
+  }
+}
+
+/* ================= Наведение и клик в 3D ================= */
+const pm = new THREE.Matrix4();
+function occluded(x, y, z) {
+  const c = camera.position, dx = x - c.x, dy = y - c.y, dz = z - c.z, L = dx * dx + dy * dy + dz * dz;
+  const t = Math.max(0, Math.min(1, -(c.x * dx + c.y * dy + c.z * dz) / L));
+  const px = c.x + dx * t, py = c.y + dy * t, pz = c.z + dz * t;
+  return px * px + py * py + pz * pz < 0.995;
+}
+function pick3D(cx, cy) {
+  const W = view.clientWidth, H = view.clientHeight;
+  pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); const e = pm.elements;
+  let best = -1, bd = 14 * 14;
+  for (let i = 0; i < N; i++) {
+    if (!shown(i)) continue;
+    const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2];
+    if (x * x + y * y + z * z < 0.25) continue;
+    const w = e[3] * x + e[7] * y + e[11] * z + e[15]; if (w <= 0) continue;
+    const sx = ((e[0] * x + e[4] * y + e[8] * z + e[12]) / w * .5 + .5) * W;
+    const sy = (-(e[1] * x + e[5] * y + e[9] * z + e[13]) / w * .5 + .5) * H;
+    const d = (sx - cx) ** 2 + (sy - cy) ** 2;
+    if (d < bd && !occluded(x, y, z)) { bd = d; best = i; }
+  }
+  return best;
+}
+let down = null, pointerDown = false, hovT = 0;
+canvas.addEventListener('pointerdown', e => { down = [e.offsetX, e.offsetY]; pointerDown = true; });
+// отпустили за окном (Alt+Tab), тач/жест отменён — иначе слежение и перелёты стоят до следующего клика
+const pointerReset = () => { pointerDown = false; down = null; };
+addEventListener('pointercancel', pointerReset); addEventListener('blur', pointerReset); canvas.addEventListener('lostpointercapture', pointerReset);
+addEventListener('pointerup', e => {
+  pointerDown = false;
+  if (down && e.target === canvas && Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) < 5) { const i = pick3D(e.offsetX, e.offsetY); if (i >= 0) select(i, false); else { const k = pickDeep(e.offsetX, e.offsetY); if (k >= 0) selectDeep(k, true); } }
+  down = null;
+});
+canvas.addEventListener('pointermove', e => {
+  if (pointerDown || performance.now() - hovT < 50) return; hovT = performance.now();
+  const i = pick3D(e.offsetX, e.offsetY), hv = $('hov'), k = i < 0 ? pickDeep(e.offsetX, e.offsetY) : -1;
+  canvas.style.cursor = i >= 0 || k >= 0 ? 'pointer' : 'grab';
+  if (i < 0 && k < 0) { hv.style.display = 'none'; return; }
+  hv.textContent = i >= 0 ? objs[i].name : deep[k].name; hv.style.display = 'block';
+  hv.style.left = e.offsetX + 14 + 'px'; hv.style.top = e.offsetY + 12 + 'px';
+});
+canvas.addEventListener('pointerleave', () => $('hov').style.display = 'none');
+
+/* ================= Места: города мира офлайн (GeoNames, vendor/cities.js) ================= */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const norm = s => s.toLowerCase().replace(/ё/g, 'е').replace(/[-–’'.,()]/g, ' ').replace(/\s+/g, ' ').trim();
+const fmtLL = (lat, lon) => `${fmt(Math.abs(lat), 2)}° ${T(lat >= 0 ? 'll.n' : 'll.s')}, ${fmt(Math.abs(lon), 2)}° ${T(lon >= 0 ? 'll.e' : 'll.w')}`;
+let regRu = null, regEn = null;
+try { regRu = new Intl.DisplayNames(['ru'], { type: 'region' }); regEn = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (_) {}
+const ccCache = new Map();
+const countryIn = (reg, cc) => { const k = (reg === regRu ? 'ru:' : 'en:') + cc; if (!ccCache.has(k)) { let n = cc; try { n = reg?.of(cc) || cc; } catch (_) {} ccCache.set(k, n); } return ccCache.get(k); };
+const countryRu = cc => countryIn(regRu, cc);
+const countryName = cc => countryIn(I18N.lang === 'ru' ? regRu : regEn, cc);   // страна на языке интерфейса
+const CITY = (window.CITIES || '').split('\n').filter(Boolean).map(l => {
+  const f = l.split(';');
+  return { n: f[0], ru: f[1], cc: f[2], lat: +f[3], lon: +f[4], cap: f[5] === 'C', kr: norm(f[1]), kl: norm(f[0]) };
+});
+const cityName = c => I18N.lang === 'ru' ? c.ru || c.n : c.n;   // в EN — латиница GeoNames
+const CV = new Float32Array(CITY.length * 3);   // единичные векторы городов для поиска ближайшего
+CITY.forEach((c, i) => { const la = c.lat * D2R, lo = c.lon * D2R; CV[3 * i] = Math.cos(la) * Math.cos(lo); CV[3 * i + 1] = Math.cos(la) * Math.sin(lo); CV[3 * i + 2] = Math.sin(la); });
+function nearestCity(lat, lon) {
+  const la = lat * D2R, lo = lon * D2R, x = Math.cos(la) * Math.cos(lo), y = Math.cos(la) * Math.sin(lo), z = Math.sin(la);
+  let b = -2, bi = -1;
+  for (let i = 0, n = CITY.length; i < n; i++) { const d = CV[3 * i] * x + CV[3 * i + 1] * y + CV[3 * i + 2] * z; if (d > b) { b = d; bi = i; } }
+  return bi < 0 ? null : { i: bi, c: CITY[bi], d: RE * Math.acos(Math.min(1, b)) };
+}
+// страны: точка — столица (или самый крупный город из списка)
+const COUNTRY = [];
+{
+  const m = new Map();
+  CITY.forEach(c => { const cur = m.get(c.cc); if (!cur || (c.cap && !cur.cap)) m.set(c.cc, c); });
+  for (const [cc, c] of m) {
+    const ru = countryRu(cc), en = countryIn(regEn, cc);
+    COUNTRY.push({ cc, ru, en, cap: c, kr: norm(ru), ke: norm(en) });
+  }
+}
+// координаты: «55.75 37.62», «55,75; 37,62», «55°45' с.ш. 37°37' в.д.», «33.9S 18.4E»
+function parseCoords(s) {
+  const T = `([+-]?)\\s*(\\d+(?:[.,]\\d+)?)\\s*(?:°|º)?\\s*(?:(\\d+(?:[.,]\\d+)?)\\s*['′’]\\s*)?(?:(\\d+(?:[.,]\\d+)?)\\s*(?:["″]|'')\\s*)?(?:(N|S|E|W|С|Ю|В|З)\\.?\\s*(?:[шд]\\.?)?)?`;
+  const m = new RegExp(`^\\s*${T}(?:\\s*[,;/]\\s*|\\s+)${T}\\s*$`, 'i').exec(s);
+  if (!m) return null;
+  const val = k => { const g = i => parseFloat((m[k + i] || '0').replace(',', '.')); let v = g(1) + g(2) / 60 + g(3) / 3600; const h = (m[k + 4] || '').toUpperCase(); if (m[k] === '-' || 'SWЮЗ'.includes(h) && h) v = -v; return [v, h]; };
+  let [a, ha] = val(1), [b, hb] = val(6);
+  if ('EWВЗ'.includes(ha) && ha || 'NSСЮ'.includes(hb) && hb) [a, b] = [b, a];
+  if (!isFinite(a) || !isFinite(b)) return null;
+  if (Math.abs(a) > 90 || Math.abs(b) > 180) return 'range';     // похоже на координаты, но вне диапазона — подсказка в поиске
+  return [a, b];
+}
+const rank = (k, q) => !k ? 9 : k.startsWith(q) ? 0 : k.includes(' ' + q) ? 1 : k.includes(q) ? 2 : 9;
+function searchPlaces(raw) {
+  const out = [], qn = norm(raw), xy = parseCoords(raw);
+  if (xy === 'range') { out.range = true; return out; }
+  if (xy) out.push(placeAt(xy[0], xy[1]));
+  if (qn.length < 2 || xy) return out;
+  const cs = [];
+  for (const c of COUNTRY) { const r = Math.min(rank(c.kr, qn), rank(c.ke, qn)); if (r < 2) cs.push([r, c]); }
+  cs.sort((a, b) => a[0] - b[0]).slice(0, 3).forEach(([, c]) => out.push(placeText({ kind: 'country', lat: c.cap.lat, lon: c.cap.lon, cc: c.cc, cap: c.cap })));
+  const ct = [];
+  for (let i = 0; i < CITY.length; i++) { const r = Math.min(rank(CITY[i].kr, qn), rank(CITY[i].kl, qn)); if (r < 9) ct.push([r, i]); }
+  ct.sort((a, b) => a[0] - b[0] || a[1] - b[1]);     // индексы уже по убыванию населения
+  ct.slice(0, 10 - out.length).forEach(([, i]) => out.push(cityPlace(CITY[i])));
+  return out;
+}
+const cityPlace = c => placeText({ kind: 'city', c, lat: c.lat, lon: c.lon, cc: c.cc });
+const placeAt = (lat, lon) => placeText({ kind: 'xy', lat, lon });
+// name/sub места — на языке интерфейса; при смене языка пересчитываются тем же placeText
+function placeText(p) {
+  if (p.kind === 'country') { p.name = countryName(p.cc); p.sub = T('place.country', { c: cityName(p.cap) }); }
+  else if (p.kind === 'city') { const c = p.c; p.name = cityName(c); p.sub = countryName(c.cc) + (I18N.lang === 'ru' && c.ru && c.ru !== c.n ? ' · ' + c.n : ''); }
+  else { const nc = nearestCity(p.lat, p.lon); p.name = `${fmt(p.lat, 2)}°, ${fmt(p.lon, 2)}°`;
+    p.sub = nc ? T('place.near', { c: cityName(nc.c), k: countryName(nc.c.cc), d: fmt(nc.d) }) : ''; }
+  return p;
+}
+
+/* ================= Выбранное место: метка, камера, объекты над ним, пролёты ================= */
+let place = null, flyAnim = null, placeT = 0, cardCity = -2, passExpand = 0, passTimer = 0;
+let vis = { n: 0, list: [] }, passes = { key: '', t0: 0, groups: [] };
+const pvec = new THREE.Vector3(), pq = new THREE.Quaternion(), pq2 = new THREE.Quaternion();
+// точка на поверхности в координатах сцены (Земля повёрнута на GMST)
+function placeVec(p, out) {
+  const la = p.lat * D2R, lo = p.lon * D2R + gmst;
+  return out.set(Math.cos(la) * Math.cos(lo), Math.sin(la), -Math.cos(la) * Math.sin(lo));
+}
+function placeUI(p) {
+  $('p-name').textContent = p.name; $('p-name').title = p.name;
+  $('p-sub').textContent = (p.kind === 'xy' ? '' : fmtLL(p.lat, p.lon) + ' · ') + (p.sub || '');
+  $('plc').querySelector('.lbl').textContent = p.name;
+}
+function setPlace(p) {
+  place = p; placeUI(p);
+  $('place').style.display = 'block';
+  setFollow(false); zoomGoal = null;
+  if (camMode !== 'globe') setMode('globe', false, true);
+  flyAnim = { t0: performance.now(), dur: 1600, from: camera.position.clone().normalize(), d0: camera.position.length(), d1: p.kind === 'country' ? 3.4 : 2.3 };
+  passExpand = 0; passes.key = ''; placeT = 0;
+  computeVisible(); renderVisible(); schedulePasses(); updatePassBtn(); mapDirty = true;
+}
+function clearPlace() { place = null; flyAnim = null; $('place').style.display = 'none'; $('plc').style.display = 'none'; clearTimeout(passTimer); updatePassBtn(); mapDirty = true; }
+$('p-close').onclick = clearPlace;
+$('p-el').onchange = () => { computeVisible(); renderVisible(); mapDirty = true; };
+function afterSelect() { updatePassBtn(); if (place) { schedulePasses(); renderVisible(); } }
+function updatePassBtn() { $('c-pass').textContent = place ? T('card.passTo', { p: place.name }) : T('card.passAny'); }
+$('c-pass').onclick = () => {
+  if (!place) { q.value = ''; q.focus(); res.style.display = 'block'; res.innerHTML = `<div class="hint">${T('card.passHint')}</div>`; items = []; return; }
+  if (sel >= 0) passExpand = objs[sel].norad;
+  schedulePasses(); renderPasses();
+  $('p-passes').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+};
+$('c-city').onclick = () => { if (cardCity >= 0) setPlace(cityPlace(CITY[cardCity])); };
+
+// объекты над горизонтом места (по уже посчитанным в Worker позициям)
+function computeVisible() {
+  if (!place) return;
+  const P = placeVec(place, pvec), minEl = +$('p-el').value;
+  let ex = P.z, ez = -P.x; const el = Math.hypot(ex, ez) || 1; ex /= el; ez /= el;      // восток
+  const nx = P.y * ez, ny = P.z * ex - P.x * ez, nz = -P.y * ex;                      // север = up × east
+  const list = [];
+  for (let i = 0; i < N; i++) {
+    if (!shown(i)) continue;
+    const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2], r2 = x * x + y * y + z * z;
+    if (r2 < 0.25) continue;
+    const dx = x - P.x, dy = y - P.y, dz = z - P.z, d = Math.hypot(dx, dy, dz), up = dx * P.x + dy * P.y + dz * P.z;
+    if (up <= 0) continue;
+    const e = Math.asin(up / d) * R2D;
+    if (e < minEl) continue;
+    const az = (Math.atan2(dx * ex + dz * ez, dx * nx + dy * ny + dz * nz) * R2D + 360) % 360;
+    list.push({ i, el: e, az: Math.round(az / 45) % 8, h: (Math.sqrt(r2) - 1) * RE });
+  }
+  list.sort((a, b) => b.el - a.el);
+  vis = { n: list.length, list };
+}
+function renderVisible() {
+  if (!place) return;
+  $('p-n').textContent = fmt(vis.n);
+  const L = $('p-list'), st = L.scrollTop, MAX = 60, AZ = T('az'), km = T('u.km');
+  L.innerHTML = vis.list.length ? vis.list.slice(0, MAX).map(v => { const o = objs[v.i];
+    return `<div class="vr${v.i === sel ? ' me' : ''}" data-i="${v.i}" title="${esc(o.name)} — NORAD ${o.norad}"><span class="dot" style="color:${TYPES[o.type].col}"></span><span class="nm">${esc(o.name)}</span><small>${fmt(v.el)}° ${AZ[v.az]}</small><small>${fmt(v.h)} ${km}</small></div>`; }).join('')
+    + (vis.n > MAX ? `<div class="more">${T('vis.more', { n: fmt(vis.n - MAX) })}</div>` : '')
+    : `<div class="more">${T('vis.none')}</div>`;
+  L.scrollTop = st;
+}
+$('p-list').onclick = e => { const d = e.target.closest('[data-i]'); if (d) select(+d.dataset.i, true); };
+
+// пролёты: перебор по времени с шагом, уточнение восхода/захода делением пополам
+const PASS_N = 6;
+function calcPasses(o, lat, lon, t0) {
+  let rec; try { rec = S.twoline2satrec(o.l1, o.l2); } catch (_) { return { list: [] }; }
+  const obs = { latitude: lat * D2R, longitude: lon * D2R, height: 0 };
+  const per = 2 * Math.PI / rec.no;                                    // период, мин
+  const step = per < 200 ? 30e3 : per < 800 ? 120e3 : 600e3, horizon = (per < 200 ? 72 : 48) * 3600e3;
+  const elAt = ms => { const d = new Date(ms); let pv; try { pv = S.propagate(rec, d); } catch (_) { return -90; }
+    if (!pv.position) return -90; return S.ecfToLookAngles(obs, S.eciToEcf(pv.position, S.gstime(d))).elevation * R2D; };
+  const cross = (a, b, ea) => { for (let k = 0; k < 8; k++) { const m = (a + b) / 2; if ((elAt(m) > 0) === ea) a = m; else b = m; } return (a + b) / 2; };
+  const out = []; let pt = t0, prev = elAt(t0), cur = prev > 0 ? { rise: t0, now: true } : null;
+  for (let t = t0 + step; t <= t0 + horizon && out.length < PASS_N; t += step) {
+    const e = elAt(t);
+    if (e > 0 && prev <= 0) cur = { rise: cross(pt, t, false) };
+    else if (e <= 0 && prev > 0 && cur) {
+      cur.set = cross(pt, t, true);
+      const ds = Math.max(2e3, (cur.set - cur.rise) / 120); let best = -90, bt = cur.rise;
+      for (let u = cur.rise; u <= cur.set; u += ds) { const v = elAt(u); if (v > best) { best = v; bt = u; } }
+      cur.max = best; cur.tmax = bt; cur.vis = best >= 10 && sunlitInDark(rec, obs, bt);
+      out.push(cur); cur = null;
+    }
+    prev = e; pt = t;
+  }
+  if (cur && cur.now && !out.length) return { list: [], always: prev > 0 };   // геостационар над горизонтом
+  return { list: out };
+}
+function sunlitInDark(rec, obs, ms) {
+  const d = new Date(ms), g = S.gstime(d); let pv; try { pv = S.propagate(rec, d); } catch (_) { return false; }
+  if (!pv.position) return false;
+  const s = sunECI(ms), o = S.ecfToEci(S.geodeticToEcf(obs), g), ol = Math.hypot(o.x, o.y, o.z);
+  if ((o.x * s[0] + o.y * s[1] + o.z * s[2]) / ol > Math.sin(-6 * D2R)) return false;   // у наблюдателя не темно
+  const P = pv.position, dp = P.x * s[0] + P.y * s[1] + P.z * s[2];
+  return !(dp < 0 && Math.hypot(P.x - dp * s[0], P.y - dp * s[1], P.z - dp * s[2]) < RE);  // не в тени Земли
+}
+const normIdx = n => objs.findIndex(o => o.norad === n);
+function schedulePasses() {
+  if (!place) return;
+  const ids = []; if (sel >= 0) ids.push(sel);
+  for (const n of [25544, 48274]) { const k = normIdx(n); if (k >= 0 && !ids.includes(k)) ids.push(k); }
+  const key = `${place.lat},${place.lon}|${ids.join()}`;
+  if (key === passes.key && viewT >= passes.t0 - 60e3 && viewT - passes.t0 < 15 * 60e3) return;
+  const old = passes.key === key ? passes.groups : [];
+  const my = passes = { key, t0: viewT, groups: ids.map(i => ({ i, r: old.find(g => g.i === i)?.r || null })) };
+  clearTimeout(passTimer); renderPasses();
+  const run = k => { if (k < my.groups.length) passTimer = setTimeout(() => { if (my !== passes || !place) return;
+    const g = my.groups[k]; g.r = calcPasses(objs[g.i], place.lat, place.lon, my.t0); renderPasses(); run(k + 1); }, 15); };
+  run(0);
+}
+const tfmt = t => new Date(t).toLocaleString(I18N.locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const dfmt = ms => ms < 60e3 ? T('dur.s', { s: Math.round(ms / 1e3) }) : T('dur.ms', { m: Math.floor(ms / 60e3), s: String(Math.round(ms % 60e3 / 1e3)).padStart(2, '0') });
+function renderPasses() {
+  if (!place) return;
+  $('p-pass').innerHTML = passes.groups.map(g => {
+    const o = objs[g.i], full = passExpand === o.norad;
+    let body;
+    if (!g.r) body = `<div class="more">${T('pass.calc')}</div>`;
+    else if (g.r.always) body = `<div class="more">${T('pass.always')}</div>`;
+    else {
+      const L = g.r.list.filter(p => p.set > viewT);
+      body = L.length ? `<div class="ps hd"><span>${T('pass.start')}</span><span>${T('pass.dur')}</span><span>${T('pass.max')}</span></div>` + L.slice(0, full ? PASS_N : 3).map(p =>
+        `<div class="ps${p.max < 10 ? ' low' : ''}${p.rise <= viewT ? ' now' : ''}" title="${T('pass.tmax', { t: new Date(p.tmax).toLocaleTimeString(I18N.locale) })}"><span>${p.rise <= viewT ? T('pass.nowUntil', { t: new Date(p.set).toLocaleTimeString(I18N.locale, { hour: '2-digit', minute: '2-digit' }) }) : tfmt(p.rise)}</span><span>${dfmt(p.set - Math.max(p.rise, viewT))}</span><span>${fmt(p.max)}°${p.vis ? ' <b>★</b>' : ''}</span></div>`).join('')
+        : `<div class="more">${T('pass.none')}</div>`;
+      if (!full && L.length > 3) body += `<div class="more"><button class="lnk" data-x="${o.norad}">${T('pass.more', { n: L.length - 3 })}</button></div>`;
+    }
+    return `<div class="pg"><span class="dot" style="color:${TYPES[o.type].col}"></span>${esc(o.name)}${g.i === sel ? ` <small style="color:var(--dim);font-weight:400">${T('pass.sel')}</small>` : ''}</div>` + body;
+  }).join('');
+}
+$('p-pass').onclick = e => { const b = e.target.closest('[data-x]'); if (b) { passExpand = +b.dataset.x; renderPasses(); } };
+
+/* ================= Поиск: объекты и места в одной строке ================= */
+const q = $('q'), res = $('res');
+let items = [], hi = 0, coordRange = false;
+function searchObjs(s) {
+  const found = [], alias = ALIAS[s];
+  if (alias) { const k = normIdx(alias); if (k >= 0) found.push(k); }
+  const num = /^\d+$/.test(s);
+  for (let i = 0; i < N && found.length < 200; i++) {
+    const o = objs[i];
+    if (num ? String(o.norad).startsWith(s) : o.name.includes(s)) if (!found.includes(i)) found.push(i);
+  }
+  found.sort((a, b) => (objs[b].name.startsWith(s) - objs[a].name.startsWith(s)) || (objs[a].name.length - objs[b].name.length));
+  if (alias) { const k = found.findIndex(i => objs[i].norad === alias); if (k > 0) found.unshift(found.splice(k, 1)[0]); }
+  return { found: found.slice(0, 30), strong: !!alias || num || (found.length > 0 && objs[found[0]].name.startsWith(s)) };
+}
+function search() {
+  const raw = q.value.trim(), s = raw.toUpperCase();
+  if (!s) { res.style.display = 'none'; items = []; return; }
+  const O = searchObjs(s), P = searchPlaces(raw);
+  const go = O.found.map(i => ({ t: 'o', i })), gp = P.map(p => ({ t: 'p', p }));
+  // какая группа выше: точное совпадение объекта (МКС, 25544, STARLINK) — объекты; иначе места
+  const placesFirst = gp.length && (!O.strong || P[0].kind === 'xy');
+  items = placesFirst ? gp.concat(go) : go.concat(gp);
+  coordRange = !!P.range; hi = 0; renderRes(placesFirst, gp.length, go.length);
+}
+function renderRes(placesFirst = true, np = 0, no = 0) {
+  res.style.display = 'block';
+  if (!items.length) { res.innerHTML = `<div class="hint">${T(coordRange ? 'search.range' : 'search.none')}</div>`; return; }
+  let h = '';
+  items.forEach((it, k) => {
+    if (k === 0 || it.t !== items[k - 1].t) h += `<h6>${T(it.t === 'p' ? 'search.places' : 'search.objs')}</h6>`;
+    const c = k === hi ? 'hi' : '';
+    if (it.t === 'o') { const o = objs[it.i]; h += `<div data-k="${k}" class="${c}"><span class="dot" style="color:${TYPES[o.type].col}"></span>${esc(o.name)}<small>${o.norad}</small></div>`; }
+    else { const p = it.p; h += `<div data-k="${k}" class="${c}"><span class="pl">${p.kind === 'country' ? '⚐' : '◉'}</span>${esc(p.name)}<small>${esc(p.kind === 'country' ? T('kind.country') : p.kind === 'xy' ? T('kind.xy') : countryName(p.cc))}</small></div>`; }
+  });
+  res.innerHTML = h;
+  res.querySelector('.hi')?.scrollIntoView({ block: 'nearest' });
+}
+function pick(it) {
+  if (!it) return;
+  res.style.display = 'none'; q.value = ''; q.blur();
+  if (it.t === 'o') select(it.i, true); else setPlace(it.p);
+}
+q.addEventListener('input', search);
+q.addEventListener('keydown', e => {
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) { hi = Math.max(0, Math.min(items.length - 1, hi + (e.key === 'ArrowDown' ? 1 : -1))); renderRes(); e.preventDefault(); }
+  if (e.key === 'Enter') pick(items[hi]);
+  if (e.key === 'Escape') { res.style.display = 'none'; q.blur(); }
+});
+res.addEventListener('click', e => { const d = e.target.closest('[data-k]'); if (d) pick(items[+d.dataset.k]); });
+function choose(i) { pick({ t: 'o', i }); }
+const buildQuick = () => $('quick').innerHTML = QUICK.map(([n, v]) => `<button class="chip" data-v="${v}">${T(n)}</button>`).join('');
+buildQuick();
+$('quick').onclick = e => {
+  const v = e.target.dataset?.v; if (!v) return;
+  if (/^\d+$/.test(v)) { const k = normIdx(+v); if (k >= 0) choose(k); }
+  else { q.value = v; search(); q.focus(); }
+};
+
+/* ================= Фильтры и статус ================= */
+function buildFilters() {
+  const cnt = c => c.bit ? objs.reduce((n, o) => n + ((o.cat & c.bit) !== 0), 0) : N;
+  $('filters').innerHTML = `<div class="fcat"><span>${T('f.show')}</span><button data-c="0" class="${catMask ? '' : 'on'}">${T('f.all')} <small>${fmt(N)}</small></button>${CATS.map(c => `<button data-c="${c.bit}" class="${catMask === c.bit ? 'on' : ''}" title="${esc(c.tip)}">${c.name} <small>${fmt(cnt(c))}</small></button>`).join('')}</div>` + TYPES.map((t, k) => `<button data-k="${k}" class="${show[k] ? '' : 'off'}"><span class="dot" style="color:${t.col}"></span>${t.name} <small>${fmt(byType[k].length)}</small></button>`).join('')
+    + `<div class="fopt"><label title="${esc(T('f.size.t'))}">${T('f.size')} <input type="range" id="f-far" min="0" max="100" step="5" value="${farSize}"><small id="f-farv">${farSize} %</small></label>`
+    + `<label title="${esc(T('f.orb.t'))}"><input type="checkbox" id="f-orb"${orbAll ? ' checked' : ''}> ${T('f.orb')} <small id="f-orbn">${orbAll && orbCount ? fmt(orbCount) : ''}</small></label>`
+    + `<label title="${esc(T('f.nm.t'))}"><input type="checkbox" id="f-nm"${namesOn ? ' checked' : ''}> ${T('f.nm')}</label></div>`;
+}
+$('filters').onclick = e => {
+  const c = e.target.closest('[data-c]');
+  if (c) {
+    catMask = +c.dataset.c; refreshVis();
+    $('filters').querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', +x.dataset.c === catMask));
+    if (place) computeVisible();
+    return;
+  }
+  const b = e.target.closest('[data-k]'); if (!b) return;
+  const k = +b.dataset.k; show[k] = show[k] ? 0 : 1; ptsMat.uniforms.uShow.value[k] = show[k];
+  b.classList.toggle('off', !show[k]); mapDirty = true; orbDirty = true;
+};
+$('filters').oninput = e => {
+  if (e.target.id === 'f-far') { farSize = +e.target.value; LS.set('sat.farSize', farSize); $('f-farv').textContent = farSize + ' %'; }
+};
+$('filters').onchange = e => {
+  if (e.target.id === 'f-orb') setOrbAll(e.target.checked);
+  if (e.target.id === 'f-nm') { namesOn = e.target.checked; LS.set('sat.names', namesOn ? '1' : '0'); namesT = 0; }
+};
+function updateStatus() {
+  const stLine = stInfo.on ? `<span class="src">${T('status.st', { u: esc(stInfo.user) })}${stInfo.count ? T('status.stAdded', { n: fmt(stInfo.added) }) : ''}${stInfo.stale ? ` <span style="color:#ffcf5a">${T('status.cached')}</span>` : ''}${stInfo.err ? ` <span style="color:#ff8a7a" title="${esc(stErrText(stInfo.err))}">${T('status.err')}</span>` : ''}</span>` : '';
+  const dim = 'target="_blank" rel="noopener" style="color:var(--dim)"', miss = dataMissing.includes('active') ? (dataMissing.length > 1 ? 'status.mActDeb' : 'status.mAct') : 'status.mDeb';
+  $('status').innerHTML = stLine + T(dataSnap ? 'status.snap' : dataFail ? 'status.ctFail' : 'status.ct', { n: fmt(N), t: ago(Date.now() - dataTime) }) + (dataMirror && !dataSnap ? T('status.mirror') : '') + `${dataStale && !dataFail && !dataSnap ? ` <span style="color:#ffcf5a">${T('status.partCached')}</span>` : ''}${dataMissing.length ? `<br><span style="color:#ff8a7a" title="${esc(T('status.missing.t', { g: dataMissing.join(', ') }))}">${T('status.missing', { w: T(miss) })}</span>` : ''}<button id="reload" title="${esc(T('status.reload.t'))}">${T('status.reload')}</button><br>${T('status.cities')} <a href="https://www.geonames.org/" ${dim}>GeoNames</a> (CC BY 4.0) · ${T('status.earth')} <a href="https://science.nasa.gov/earth/earth-observatory/" ${dim}>NASA Earth Observatory</a>, ${T('status.close')} <a href="https://cloudless.eox.at" ${dim} title="Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0">Sentinel-2 cloudless 2016 by EOX</a> (Copernicus Sentinel), ${T('status.lights')} <a href="https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api" ${dim}>NASA GIBS</a>, ${T('status.relief')} <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" ${dim}>Terrain Tiles</a>`;
+  $('reload').onclick = async () => { $('status').textContent = T('status.updating'); let err = null; try { await loadAll(Date.now() - dataTime > TTL); } catch (e) { err = e; } updateStatus(); if (err) $('status').insertAdjacentHTML('afterbegin', `<span style="color:#ff8a7a">${esc(err.message)}</span><br>`); };
+}
+
+/* ================= Время ================= */
+const tbtns = [...document.querySelectorAll('#timebar [data-s]')];
+// время симуляции = якорь + прошедшее реальное время × скорость (не отстаёт, даже если вкладка спала)
+let anchorSim = Date.now(), anchorReal = Date.now();
+const simNow = () => anchorSim + (Date.now() - anchorReal) * speed;
+function setSpeed(s, reset) {
+  anchorSim = reset ? Date.now() : simNow(); anchorReal = Date.now(); speed = s;
+  tbtns.forEach(b => b.classList.toggle('on', +b.dataset.s === s));
+}
+tbtns.forEach(b => b.onclick = () => setSpeed(+b.dataset.s));
+$('now').onclick = () => { setSpeed(1, true); trackT = -1e15; };
+setSpeed(1);
+
+/* ================= Карта (NASA-стиль) =================
+   Равнопромежуточная проекция 2:1 без искажений: 1° по широте = 1° по долготе. При масштабе 1 вся высота полосы — от 90° ю.ш. до 90° с.ш.,
+   мир повторяется по горизонтали без швов. Центр — на выбранном объекте (mFollow); колесо — масштаб, перетаскивание — сдвиг. */
+const mapC = $('map'), mctx = mapC.getContext('2d'), mapwrap = $('mapwrap');
+const worldC = document.createElement('canvas'), wctx = worldC.getContext('2d');   // день+ночь+огни на весь мир (без линий)
+const nightC = document.createElement('canvas'), nctx = nightC.getContext('2d');
+const maskC = document.createElement('canvas'), mk = maskC.getContext('2d'); let mimg = null;   // маска ночи
+const ptsC = document.createElement('canvas'), pctx = ptsC.getContext('2d');                  // точки объектов на один мир
+let mapDirty = true, baseT = -1e15, mapXY = new Float32Array(0), MW = 1, MH = 1, mdpr = 1;
+let mz = 1, mcLon = 0, mcLat = 0, mFollow = true, mSelLast = -2, mPlaceLast = null, mDrag = null, mDragged = false;
+const MZ_MAX = 12;
+const isImg = i => i instanceof HTMLImageElement || i instanceof ImageBitmap || i instanceof HTMLCanvasElement;
+const wrap180 = d => ((d + 180) % 360 + 360) % 360 - 180;
+const mK = () => MH / 180 * mz;                                     // пикселей на градус (по обеим осям)
+const xOf = lo => MW / 2 + (lo - mcLon) * mK(), yOf = la => MH / 2 - (la - mcLat) * mK();
+// все копии точки по горизонтали, попадающие в окно (с запасом m)
+function copiesX(x, m) {
+  const W = 360 * mK(), r = [];
+  for (let X = x - Math.ceil((x + m) / W) * W; X < MW + m; X += W) if (X > -m) r.push(X);
+  return r;
+}
+function clampView() {
+  mz = Math.min(MZ_MAX, Math.max(1, mz));
+  const lim = 90 - 90 / mz; mcLat = Math.min(lim, Math.max(-lim, mcLat)); mcLon = wrap180(mcLon);
+}
+function resizeMap() {
+  mdpr = Math.min(devicePixelRatio, 2);
+  MW = mapC.width = Math.max(1, Math.round(mapwrap.clientWidth * mdpr));
+  MH = mapC.height = Math.max(1, Math.round(mapwrap.clientHeight * mdpr));
+  baseT = -1e15; mapDirty = true;
+}
+function drawBase(WW) {
+  baseT = viewT;
+  const WH = WW / 2;
+  if (worldC.width !== WW) { worldC.width = nightC.width = WW; worldC.height = nightC.height = WH; }
+  const mw = Math.min(1024, WW / 2), mh = mw / 2;
+  if (maskC.width !== mw) { maskC.width = mw; maskC.height = mh; mimg = mk.createImageData(mw, mh); }
+  // маска ночи: резкая граница (сумерки ±3°), для каждого пикселя
+  const sd = Math.sin(sunLat), cd = Math.cos(sunLat), px = mimg.data, cl = new Float32Array(mw);
+  for (let i = 0; i < mw; i++) cl[i] = Math.cos(((i + 0.5) / mw * 360 - 180) * D2R - sunLon);
+  for (let j = 0; j < mh; j++) {
+    const la = (90 - (j + 0.5) / mh * 180) * D2R, a = Math.sin(la) * sd, b = Math.cos(la) * cd;
+    for (let i = 0; i < mw; i++) {
+      const t = Math.min(1, Math.max(0, (a + b * cl[i] + 0.035) / 0.07)), day = t * t * (3 - 2 * t);
+      px[(j * mw + i) * 4 + 3] = 255 * (1 - day);
+    }
+  }
+  mk.putImageData(mimg, 0, 0);
+  const dayI = (tex.mapDay || tex.day).image, nightI = (tex.mapNight || tex.night).image;
+  wctx.imageSmoothingEnabled = nctx.imageSmoothingEnabled = true; wctx.imageSmoothingQuality = nctx.imageSmoothingQuality = 'high';
+  if (isImg(dayI)) wctx.drawImage(dayI, 0, 0, WW, WH); else { wctx.fillStyle = '#0d2a4a'; wctx.fillRect(0, 0, WW, WH); }
+  // ночной слой: почти чёрная карта + яркие огни городов, вырезанные по маске ночи
+  nctx.globalCompositeOperation = 'source-over';
+  if (isImg(dayI)) nctx.drawImage(dayI, 0, 0, WW, WH);
+  nctx.fillStyle = 'rgba(0,3,12,0.9)'; nctx.fillRect(0, 0, WW, WH);
+  if (isImg(nightI)) { nctx.globalCompositeOperation = 'lighter'; nctx.globalAlpha = 1; nctx.drawImage(nightI, 0, 0, WW, WH); nctx.globalAlpha = 0.6; nctx.drawImage(nightI, 0, 0, WW, WH); nctx.globalAlpha = 1; }
+  nctx.globalCompositeOperation = 'destination-in'; nctx.drawImage(maskC, 0, 0, WW, WH);
+  nctx.globalCompositeOperation = 'source-over';
+  wctx.drawImage(nightC, 0, 0);
+}
+// линия по точкам [долгота°, широта°]: долготы разворачиваются без скачков на ±180, рисуется во всех копиях мира
+function wline(pts, acc) {
+  if (pts.length < 2) return;
+  const K = mK(), W = 360 * K, xs = new Float32Array(pts.length), ys = new Float32Array(pts.length);
+  let u = pts[0][0], x0 = 1e9, x1 = -1e9;
+  for (let k = 0; k < pts.length; k++) {
+    if (k) u += wrap180(pts[k][0] - pts[k - 1][0]);
+    xs[k] = xOf(u); ys[k] = yOf(pts[k][1]); x0 = Math.min(x0, xs[k]); x1 = Math.max(x1, xs[k]);
+  }
+  mctx.beginPath();
+  for (let s = -Math.ceil((x1 + 10) / W) * W; x0 + s < MW + 10; s += W) {
+    if (x1 + s < -10) continue;
+    for (let k = 0; k < xs.length; k++) { const X = xs[k] + s; k ? mctx.lineTo(X, ys[k]) : mctx.moveTo(X, ys[k]); if (acc && X > -50 && X < MW + 50) acc.push([X, ys[k]]); }
+  }
+  mctx.stroke();
+}
+function drawMap() {
+  mapDirty = false;
+  // центр: на выбранном объекте (пока его не сдвинули рукой), на новом месте — если оно задано не кликом по карте
+  if (sel !== mSelLast) { mSelLast = sel; if (sel >= 0) mFollow = true; }
+  if (place !== mPlaceLast) { mPlaceLast = place; if (place && !(sel >= 0 && mFollow)) { mcLon = place.lon; mcLat = place.lat; } }
+  if (mFollow && sel >= 0 && selGeo) { mcLon = selGeo.lon; mcLat = selGeo.lat; }
+  clampView();
+  const K = mK(), W = 360 * K, lonL = mcLon - MW / 2 / K, lonR = mcLon + MW / 2 / K;
+  // подложка мира — текстура со стороной-степенью двойки (не пересобирается на каждом шаге колеса)
+  const WW = Math.min(4096, Math.max(512, 2 ** Math.ceil(Math.log2(W))));
+  if (WW !== worldC.width || Math.abs(viewT - baseT) > 30000) drawBase(WW);
+  mctx.fillStyle = '#000'; mctx.fillRect(0, 0, MW, MH);
+  mctx.imageSmoothingEnabled = true; mctx.imageSmoothingQuality = 'high';
+  const yTop = yOf(90);
+  for (const X of copiesX(xOf(-180), W + 2)) mctx.drawImage(worldC, Math.floor(X), yTop, Math.ceil(W) + 1, 180 * K);
+  // линия терминатора: где Солнце на горизонте
+  const sd = Math.sin(sunLat), cd = Math.cos(sunLat), n = Math.ceil(MW / (3 * mdpr));
+  mctx.lineWidth = 1.5 * mdpr; mctx.strokeStyle = 'rgba(255,190,90,0.75)'; mctx.beginPath();
+  for (let k = 0; k <= n; k++) {
+    const lo = (lonL + (lonR - lonL) * k / n) * D2R, la = Math.abs(sunLat) < 1e-4 ? (Math.cos(lo - sunLon) > 0 ? -90 : 90) * D2R : Math.atan(-Math.cos(lo - sunLon) * cd / sd);
+    const x = k / n * MW, y = yOf(la * R2D); k ? mctx.lineTo(x, y) : mctx.moveTo(x, y);
+  }
+  mctx.stroke();
+  // сетка с шагом, подходящим к масштабу
+  const STEPS = [2, 5, 10, 15, 30, 60, 90], stepO = STEPS.find(s => s * K >= 75 * mdpr) || 90, stepA = STEPS.find(s => s * K >= 35 * mdpr) || 90;
+  const laB = mcLat - MH / 2 / K, laT = mcLat + MH / 2 / K;
+  mctx.lineWidth = mdpr; mctx.strokeStyle = 'rgba(255,255,255,0.13)'; mctx.beginPath();
+  for (let lo = Math.ceil(lonL / stepO) * stepO; lo <= lonR; lo += stepO) { const x = xOf(lo); mctx.moveTo(x, 0); mctx.lineTo(x, MH); }
+  for (let la = Math.ceil(laB / stepA) * stepA; la <= laT; la += stepA) if (Math.abs(la) < 90 && la) { const y = yOf(la); mctx.moveTo(0, y); mctx.lineTo(MW, y); }
+  mctx.stroke();
+  mctx.strokeStyle = 'rgba(255,255,255,0.24)'; mctx.beginPath(); mctx.moveTo(0, yOf(0)); mctx.lineTo(MW, yOf(0)); mctx.stroke();
+  mctx.font = `500 ${10 * mdpr}px Segoe UI, sans-serif`; mctx.lineJoin = 'round'; mctx.lineWidth = 3 * mdpr; mctx.strokeStyle = 'rgba(0,6,16,0.75)'; mctx.fillStyle = 'rgba(235,242,255,0.78)';
+  const lab = (t, x, y) => { mctx.strokeText(t, x, y); mctx.fillText(t, x, y); };
+  for (let lo = Math.ceil(lonL / stepO) * stepO; lo <= lonR; lo += stepO) { const w = wrap180(lo), a = Math.abs(w); lab(a + '°' + (a === 180 || !w ? '' : ' ' + T(w < 0 ? 'map.w' : 'map.e')), xOf(lo) + 4 * mdpr, MH - 4 * mdpr); }
+  for (let la = Math.ceil(laB / stepA) * stepA; la <= laT; la += stepA) if (la && Math.abs(la) < 90) lab(Math.abs(la) + '°' + ' ' + T(la > 0 ? 'map.n' : 'map.s'), 4 * mdpr, yOf(la) - 4 * mdpr);
+  // все объекты: в mapXY — экранные координаты левой копии
+  const xL = -10 * mdpr;
+  for (let i = 0; i < N; i++) {
+    const x = pos[3 * i], z = -pos[3 * i + 2], y3 = pos[3 * i + 1];
+    if (x * x + z * z + y3 * y3 < 0.25) { mapXY[2 * i] = NaN; continue; }
+    const lon = wrapPi(Math.atan2(z, x) - gmst), lat = Math.atan2(y3, Math.hypot(x, z));
+    const X = xOf(lon * R2D); mapXY[2 * i] = X - Math.floor((X - xL) / W) * W; mapXY[2 * i + 1] = yOf(lat * R2D);
+  }
+  const r = Math.max(1, 1.1 * mdpr) * Math.min(2, Math.sqrt(mz));
+  const dim = sel >= 0 ? 0.55 : 1, MAPA = [0.17, 0.32, 0.6, 0.6, 0.3, 0.38, 1];
+  // когда мир на экране повторяется — точки рисуются один раз в слой шириной в один мир и размножаются копированием
+  const tiled = W < MW, c = tiled ? pctx : mctx;
+  if (tiled) { const pw = Math.ceil(W); if (ptsC.width !== pw || ptsC.height !== MH) { ptsC.width = pw; ptsC.height = MH; } else pctx.clearRect(0, 0, pw, MH); }
+  for (let t = 0; t < 7; t++) {
+    if (!show[t]) continue;
+    c.globalAlpha = MAPA[t] * (t === 6 ? 1 : dim);
+    c.fillStyle = TYPES[t].col; const s = t === 6 ? r * 2.8 : t === 0 || t === 4 ? r * 0.75 : r, h = s / 2;
+    for (const i of byType[t]) {
+      const X = mapXY[2 * i]; if (!(X === X) || !catOk(i)) continue;
+      const Y = mapXY[2 * i + 1]; if (Y < -h || Y > MH + h) continue;
+      if (tiled) { const x = X - xL - h; c.fillRect(x, Y - h, s, s); if (x < 0) c.fillRect(x + W, Y - h, s, s); else if (x + s > W) c.fillRect(x - W, Y - h, s, s); }
+      else for (let x = X; x < MW + h; x += W) c.fillRect(x - h, Y - h, s, s);
+    }
+  }
+  c.globalAlpha = 1;
+  if (tiled) { mctx.imageSmoothingEnabled = false; for (let x = xL; x < MW; x += W) mctx.drawImage(ptsC, 0, 0, W, MH, x, 0, W, MH); mctx.imageSmoothingEnabled = true; }
+  // Солнце
+  const sy = yOf(sunLat * R2D);
+  for (const sx of copiesX(xOf(sunLon * R2D), 14 * mdpr)) {
+    const gr = mctx.createRadialGradient(sx, sy, 0, sx, sy, 14 * mdpr); gr.addColorStop(0, '#fff6c0'); gr.addColorStop(0.35, '#ffd23acc'); gr.addColorStop(1, '#ffd23a00');
+    mctx.fillStyle = gr; mctx.beginPath(); mctx.arc(sx, sy, 14 * mdpr, 0, 7); mctx.fill();
+  }
+  // место: метка и кольца вокруг объектов, которые сейчас над ним
+  if (place) {
+    mctx.strokeStyle = 'rgba(255,159,28,0.85)'; mctx.lineWidth = mdpr; mctx.beginPath();
+    for (const v of vis.list.slice(0, 150)) { const X = mapXY[2 * v.i], Y = mapXY[2 * v.i + 1], R = 3.5 * mdpr; if (X === X) for (let x = X; x < MW + R; x += W) { mctx.moveTo(x + R, Y); mctx.arc(x, Y, R, 0, 7); } }
+    mctx.stroke();
+    const Y = yOf(place.lat), R = 7 * mdpr;
+    mctx.font = `600 ${11 * mdpr}px Segoe UI, sans-serif`; const tw = mctx.measureText(place.name).width;
+    for (const X of copiesX(xOf(place.lon), R * 2 + tw)) {
+      mctx.lineWidth = 2 * mdpr; mctx.strokeStyle = '#000'; mctx.beginPath(); mctx.arc(X, Y, R, 0, 7); mctx.stroke();
+      mctx.strokeStyle = '#ff9f1c'; mctx.lineWidth = 1.6 * mdpr; mctx.beginPath(); mctx.arc(X, Y, R, 0, 7);
+      mctx.moveTo(X - R * 1.8, Y); mctx.lineTo(X - R * 0.5, Y); mctx.moveTo(X + R * 0.5, Y); mctx.lineTo(X + R * 1.8, Y);
+      mctx.moveTo(X, Y - R * 1.8); mctx.lineTo(X, Y - R * 0.5); mctx.moveTo(X, Y + R * 0.5); mctx.lineTo(X, Y + R * 1.8); mctx.stroke();
+      mctx.lineJoin = 'round'; mctx.lineWidth = 3 * mdpr; mctx.strokeStyle = 'rgba(20,10,0,0.85)'; mctx.fillStyle = '#ffd29a';
+      const lx = X + R * 2 + tw > MW - 4 ? X - R * 2 - tw : X + R * 2;
+      mctx.strokeText(place.name, lx, Y + 4 * mdpr); mctx.fillText(place.name, lx, Y + 4 * mdpr);
+    }
+  }
+  // выбранный объект: трасса, зона видимости, метка
+  if (sel >= 0 && selGeo) {
+    const lines = [];
+    mctx.lineWidth = 2 * mdpr;
+    mctx.strokeStyle = 'rgba(255,255,255,0.35)'; wline(track.filter(p => !p[2]), lines);
+    mctx.strokeStyle = '#ffe14a'; wline(track.filter(p => p[2]), lines);
+    const la0 = selGeo.lat * D2R, lo0 = selGeo.lon * D2R, fp = [];
+    for (let az = 0; az <= 360; az += 4) {
+      const A = az * D2R, la = Math.asin(Math.sin(la0) * Math.cos(footR) + Math.cos(la0) * Math.sin(footR) * Math.cos(A));
+      const lo = lo0 + Math.atan2(Math.sin(A) * Math.sin(footR) * Math.cos(la0), Math.cos(footR) - Math.sin(la0) * Math.sin(la));
+      fp.push([wrapPi(lo) * R2D, la * R2D]);
+    }
+    mctx.strokeStyle = 'rgba(120,220,255,0.8)'; mctx.lineWidth = 1.5 * mdpr; mctx.setLineDash([5 * mdpr, 4 * mdpr]); wline(fp, lines); mctx.setLineDash([]);
+    const Y = yOf(selGeo.lat), XS = copiesX(xOf(selGeo.lon), 8 * mdpr);
+    mctx.fillStyle = '#fff'; mctx.strokeStyle = '#000'; mctx.lineWidth = 2 * mdpr;
+    for (const X of XS) { mctx.beginPath(); mctx.arc(X, Y, 6 * mdpr, 0, 7); mctx.fill(); mctx.stroke(); }
+    // подпись — у копии ближе к центру; из 4 углов тот, где меньше всего линий трассы и зоны видимости
+    if (XS.length) {
+      const X = XS.reduce((a, b) => Math.abs(b - MW / 2) < Math.abs(a - MW / 2) ? b : a);
+      mctx.font = `600 ${12 * mdpr}px Segoe UI, sans-serif`;
+      const name = objs[sel].name, tw = mctx.measureText(name).width, w = tw + 14 * mdpr, h = 20 * mdpr, g = 12 * mdpr;
+      let bx = X + g, by = Y - g - h, bs = 1e9;
+      for (const [cx, cy] of [[X + g, Y - g - h], [X + g, Y + g], [X - g - w, Y - g - h], [X - g - w, Y + g]]) {
+        let sc = 0;
+        if (cx < 2 || cx + w > MW - 2) sc += 500; if (cy < 2 || cy + h > MH - 2) sc += 500;
+        for (const [lx, ly] of lines) if (lx > cx - 6 * mdpr && lx < cx + w + 6 * mdpr && ly > cy - 6 * mdpr && ly < cy + h + 6 * mdpr) sc++;
+        if (sc < bs) { bs = sc; bx = cx; by = cy; }
+      }
+      bx = Math.max(2, Math.min(MW - w - 2, bx)); by = Math.max(2, Math.min(MH - h - 2, by));
+      mctx.beginPath(); mctx.roundRect ? mctx.roundRect(bx, by, w, h, 6 * mdpr) : mctx.rect(bx, by, w, h);
+      mctx.fillStyle = 'rgba(8,14,26,0.82)'; mctx.fill(); mctx.lineWidth = mdpr; mctx.strokeStyle = 'rgba(255,255,255,0.3)'; mctx.stroke();
+      mctx.fillStyle = '#fff'; mctx.textBaseline = 'middle'; mctx.fillText(name, bx + 7 * mdpr, by + h / 2 + mdpr); mctx.textBaseline = 'alphabetic';
+    }
+  }
+}
+// экран (CSS-пиксели) → широта/долгота
+const mapLL = (cx, cy) => { const K = mK(); return { lat: Math.max(-90, Math.min(90, mcLat - (cy * mdpr - MH / 2) / K)), lon: wrap180(mcLon + (cx * mdpr - MW / 2) / K) }; };
+function pickMap(cx, cy) {
+  const X = cx * mdpr, Y = cy * mdpr, W = 360 * mK(); let best = -1, bd = (9 * mdpr) ** 2;
+  for (let i = 0; i < N; i++) {
+    if (!shown(i)) continue;
+    let dx = X - mapXY[2 * i]; dx -= Math.round(dx / W) * W;
+    const d = dx * dx + (mapXY[2 * i + 1] - Y) ** 2; if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+mapC.addEventListener('click', e => {
+  if (mDragged) { mDragged = false; return; }
+  const i = pickMap(e.offsetX, e.offsetY); if (i >= 0) { select(i, true); return; }
+  // клик по пустому месту карты — отметить точку (карту при этом не сдвигаем)
+  const ll = mapLL(e.offsetX, e.offsetY), p = placeAt(ll.lat, ll.lon); setPlace(p); mPlaceLast = p;
+});
+mapC.addEventListener('mousedown', e => { if (e.button === 0) { mDrag = { x: e.clientX, y: e.clientY, lon: mcLon, lat: mcLat, moved: false }; mDragged = false; } });
+addEventListener('mousemove', e => {
+  if (!mDrag) return;
+  const dx = e.clientX - mDrag.x, dy = e.clientY - mDrag.y;
+  if (!mDrag.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+  mDrag.moved = true; mFollow = false; $('maptip').style.display = 'none';
+  const K = mK(); mcLon = mDrag.lon - dx * mdpr / K; mcLat = mDrag.lat + dy * mdpr / K; clampView(); mapDirty = true;
+});
+addEventListener('mouseup', () => { if (mDrag) { mDragged = mDrag.moved; mDrag = null; } });
+mapC.addEventListener('wheel', e => {
+  e.preventDefault();
+  const z0 = mz; mz = Math.min(MZ_MAX, Math.max(1, mz * Math.exp(-e.deltaY * 0.0015))); if (mz === z0) return;
+  if (!(mFollow && sel >= 0)) {   // масштаб вокруг курсора; при слежении — вокруг объекта
+    const ll = mapLL(e.offsetX, e.offsetY), K = mK();
+    mcLon = ll.lon - (e.offsetX * mdpr - MW / 2) / K; mcLat = ll.lat + (e.offsetY * mdpr - MH / 2) / K;
+  }
+  clampView(); mapDirty = true;
+}, { passive: false });
+mapC.addEventListener('mousemove', e => {
+  if (mDrag && mDrag.moved) return;
+  const i = pickMap(e.offsetX, e.offsetY), t = $('maptip');
+  mapC.style.cursor = i >= 0 ? 'pointer' : 'crosshair';
+  const { lat, lon } = mapLL(e.offsetX, e.offsetY);
+  t.textContent = i >= 0 ? objs[i].name : T('map.tip', { lat: fmt(lat, 1), lon: fmt(lon, 1) });
+  t.style.display = 'block';
+  t.style.left = Math.min(e.offsetX + 14, mapwrap.clientWidth - t.offsetWidth - 4) + 'px'; t.style.top = Math.max(4, e.offsetY - 28) + 'px';
+});
+mapC.addEventListener('mouseleave', () => $('maptip').style.display = 'none');
+let mapBig = false;
+$('maptoggle').onclick = () => { mapBig = !mapBig; document.documentElement.style.setProperty('--mapH', mapBig ? '50vh' : '26vh'); $('maptoggle').textContent = T(mapBig ? 'map.hide' : 'map.show'); };
+
+/* ================= Окна: Space-Track, Луна и миссии NASA ================= */
+const modals = { st: $('m-st'), deep: $('m-deep') };
+function closeModals() { Object.values(modals).forEach(m => m.classList.remove('on')); }
+function openModal(k) { closeModals(); modals[k].classList.add('on'); (k === 'st' ? stOpen : deepOpen)(); }
+Object.values(modals).forEach(m => { m.addEventListener('mousedown', e => { if (e.target === m) closeModals(); }); m.querySelector('[data-close]').onclick = closeModals; });
+addEventListener('keydown', e => { if (e.key === 'Escape') closeModals(); });
+$('btn-st').onclick = () => openModal('st'); $('btn-deep').onclick = () => openModal('deep');
+
+const stMsg = (t, cls) => { const m = $('st-msg'); m.textContent = t; m.className = 'msg ' + (cls || ''); };
+async function stOpen() {
+  const api = window.appSpaceTrack;
+  $('st-web').style.display = api ? 'none' : 'block';
+  $('st-form').querySelectorAll('input,button').forEach(el => el.disabled = !api);
+  $('st-p').value = ''; stMsg('');
+  if (!api) { $('st-out').style.display = 'none'; return; }
+  const r = await api.status(), s = r.ok ? r.status : {};
+  $('st-out').style.display = s.connected ? '' : 'none';
+  $('st-go').textContent = T(s.connected ? 'st.again' : 'st.go');
+  $('st-u').value = s.connected ? s.user : '';
+  $('st-rem').checked = s.canSave !== false; $('st-rem').disabled = s.canSave === false;
+  if (s.connected) stMsg(T('st.connected', { u: s.user }) + (stInfo.count ? T('st.inCat', { n: fmt(stInfo.count), a: fmt(stInfo.added) }) : '') + T(s.saved ? 'st.saved' : 'st.notSaved'), 'ok');
+  else if (s.canSave === false) stMsg(T('st.noCrypt'), 'err');
+}
+$('st-form').onsubmit = async e => {
+  e.preventDefault();
+  const api = window.appSpaceTrack; if (!api) return;
+  $('st-go').disabled = true; stMsg(T('st.checking'));
+  try {
+    const r = await api.login($('st-u').value, $('st-p').value, $('st-rem').checked);
+    $('st-p').value = '';
+    if (!r.ok) { stMsg(stErrText(r), 'err'); return; }
+    stMsg(T('st.accepted'), 'ok');
+    await loadAll(false); updateStatus();
+    if (stInfo.err) stMsg(T('st.noCat', { e: stErrText(stInfo.err) }), 'err');
+    else if (stInfo.count) stMsg(T('st.done', { n: fmt(stInfo.count), a: fmt(stInfo.added), t: fmt(N) }), 'ok');
+    await stOpenKeepMsg();
+  } catch (err) { stMsg(String(err && err.message || err), 'err'); }
+  finally { $('st-go').disabled = false; }
+};
+async function stOpenKeepMsg() { const m = $('st-msg'), t = m.textContent, c = m.className; await stOpen(); stMsg(t, c.replace('msg', '').trim()); }
+$('st-out').onclick = async () => {
+  const api = window.appSpaceTrack; if (!api) return;
+  await api.logout(); await idb.set('st:gp', null).catch(() => {});
+  stMsg(T('st.forgot'));
+  await loadAll(false); updateStatus(); await stOpen(); stMsg(T('st.left'), 'ok');
+};
+
+/* ---- Луна и межпланетные миссии NASA (JPL Horizons) ---- */
+const HZ = window.Horizons, AU = 149597870.7, NEAR_KM = 9.5e6, SKY_R = 2000;
+const deep = HZ.BODIES.map(b => ({ ...b, nameRu: b.name, get name() { return I18N.lang === 'en' && this.nameEn || this.nameRu; }, rows: null, time: 0, err: '', ok: false, far: false, r: 0, speed: 0, ra: 0, dec: 0, approx: false, sp: new THREE.Vector3() }));
+let deepBusy = false;
+const H_TTL = 12 * 3600e3;
+async function loadDeep(force) {
+  const api = window.appNasa; if (!api || deepBusy) return;
+  deepBusy = true;
+  try {
+    for (const b of deep) {
+      const c = await idb.get('h:' + b.id).catch(() => null), age = c ? Date.now() - c.time : Infinity;
+      let ent = c;
+      if (age > (force ? 3600e3 : H_TTL)) {
+        const t = Date.now();
+        try {
+          const r = await api.horizons({ id: b.id, start: t - 24 * 3600e3, stop: t + 5 * 864e5, stepMin: b.step });
+          if (!r.ok) throw new Error(r.error);
+          ent = { time: t, rows: HZ.parse(r.text).rows }; idb.set('h:' + b.id, ent).catch(() => {}); b.err = '';
+        } catch (e) { b.err = String(e && e.message || e).slice(0, 120); console.warn('Horizons', b.id, b.err); }
+      }
+      if (ent) { b.rows = ent.rows; b.time = ent.time; }
+      if (modals.deep.classList.contains('on')) renderDeepList();
+    }
+  } finally { deepBusy = false; if (modals.deep.classList.contains('on')) renderDeepList(); }
+}
+// положение тела на момент ms: километры в экваториальной системе даты, скорость, направление
+function evalDeep(b, ms) {
+  let v;
+  b.approx = false;
+  const rows = b.rows, moon = b.id === '301';
+  // вне таблицы Horizons больше чем на шаг: Луна — запасная формула; близкие аппараты (TESS, JWST, SOHO) по прямой «улетают» —
+  // не показываем; дальние (Voyager, New Horizons…) за дни почти не сходят с прямой — показываем с пометкой «экстраполяция»
+  const gap = Math.max(b.step || 180, 360) * 6e4, out = rows && (ms < rows[0].t - gap || ms > rows[rows.length - 1].t + gap);
+  b.extrap = false;
+  if (rows && !out) v = HZ.toDate(HZ.interp(rows, ms), ms);
+  else if (rows && !moon) {
+    v = HZ.toDate(HZ.interp(rows, ms), ms);
+    if (Math.hypot(v[0], v[1], v[2]) < NEAR_KM) { b.ok = false; b.outside = true; return; }
+    b.extrap = true;
+  }
+  else if (moon) { const a = HZ.moonApprox(ms), c = HZ.moonApprox(ms + 1000); v = [a[0], a[1], a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]]; b.approx = true; }
+  else { b.ok = false; b.outside = false; return; }
+  b.outside = false;
+  const r = Math.hypot(v[0], v[1], v[2]);
+  b.ok = true; b.r = r; b.speed = Math.hypot(v[3], v[4], v[5]); b.ra = Math.atan2(v[1], v[0]); b.dec = Math.asin(v[2] / r);
+  b.far = r > NEAR_KM;
+  const k = b.far ? SKY_R / r : 1 / RE;
+  b.sp.set(v[0] * k, v[2] * k, -v[1] * k);
+}
+// 3D: маркеры, Луна, подписи
+const nD = deep.length, dPos = new Float32Array(nD * 3), dSz = new Float32Array(nD), dGeo = new THREE.BufferGeometry();
+dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
+dGeo.setAttribute('aSz', new THREE.BufferAttribute(dSz, 1));
+dGeo.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(deep.flatMap(b => { const c = new THREE.Color(b.col); return [c.r, c.g, c.b]; })), 3));
+dGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+const dMat = new THREE.ShaderMaterial({
+  uniforms: { uPx: { value: 1 } },
+  vertexShader: `attribute float aSz; attribute vec3 aCol; uniform float uPx; varying vec3 vC;
+    void main(){ vC=aCol; if(aSz<0.5){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; return; }
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_PointSize=9.0*aSz*uPx; }`,
+  fragmentShader: `varying vec3 vC; void main(){ float d=length(gl_PointCoord-.5); if(d>.5) discard;
+    float ring=smoothstep(.5,.42,d)*smoothstep(.26,.34,d); float core=smoothstep(.2,.12,d);
+    gl_FragColor=vec4(vC*1.25,max(ring,core)); }`,
+  transparent: true, depthWrite: false
+});
+const dPts = new THREE.Points(dGeo, dMat); dPts.frustumCulled = false; scene.add(dPts);
+const moonMat = new THREE.ShaderMaterial({
+  uniforms: { uSun: { value: sunV } },
+  vertexShader: `varying vec3 vN; varying vec3 vP; void main(){ vP=position; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `uniform vec3 uSun; varying vec3 vN; varying vec3 vP;
+    float h(vec3 p){ p=fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+    float vn(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
+      return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+                 mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
+    float fbm(vec3 p){ return vn(p)*.5+vn(p*2.1)*.3+vn(p*4.3)*.2; }
+    void main(){ vec3 q=normalize(vP)*3.0; float a=fbm(q*3.0); float maria=smoothstep(.46,.62,fbm(q*0.9+3.));
+      vec3 alb=mix(vec3(.66,.64,.60),vec3(.30,.30,.33),maria)*(.78+.44*a);
+      float nd=max(dot(normalize(vN),uSun),0.); gl_FragColor=vec4(alb*(0.012+1.1*nd),1.); }`
+});
+const moon = new THREE.Mesh(new THREE.SphereGeometry(1737.4 / RE, 48, 32), moonMat);
+moon.frustumCulled = false; scene.add(moon);
+const dLbl = $('dlbl'), dEls = deep.map(b => { const d = document.createElement('div'); d.textContent = b.name; dLbl.appendChild(d); return d; });
+let camAnim = null;
+const dv = new THREE.Vector3();
+function updateDeepScene() {
+  const W = view.clientWidth, H = view.clientHeight, taken = [];
+  for (let k = 0; k < nD; k++) {
+    const b = deep[k]; evalDeep(b, viewT);
+    dSz[k] = b.ok && b.id !== '301' ? (k === selDeep ? 1.7 : 1) : 0;
+    if (b.ok) dPos[3 * k] = b.sp.x, dPos[3 * k + 1] = b.sp.y, dPos[3 * k + 2] = b.sp.z;
+    if (b.id === '301' && b.ok) { moon.position.copy(b.sp); moon.visible = true; moon.lookAt(0, 0, 0); dSz[k] = 0; }
+  }
+  dGeo.attributes.position.needsUpdate = dGeo.attributes.aSz.needsUpdate = true;
+  moonMat.uniforms.uSun.value = sunV;
+  // подписи: без наложений, выбранный объект подписан отдельным окошком
+  for (let k = 0; k < nD; k++) {
+    const b = deep[k], el = dEls[k];
+    if (!b.ok || k === selDeep) { el.style.display = 'none'; continue; }
+    dv.copy(b.sp).project(camera);
+    const x = (dv.x * .5 + .5) * W, y = (-dv.y * .5 + .5) * H;
+    if (dv.z > 1 || x < 0 || y < 0 || x > W || y > H || occluded(b.sp.x, b.sp.y, b.sp.z)) { el.style.display = 'none'; continue; }
+    const w = b.name.length * 6.5 + 12;
+    if (taken.some(t => Math.abs(t[0] - x) < (t[2] + w) / 2 + 14 && Math.abs(t[1] - y) < 20)) { el.style.display = 'none'; continue; }
+    taken.push([x, y, w]);
+    el.style.display = 'block'; el.style.left = x + 'px'; el.style.top = y + 'px';
+  }
+}
+function pickDeep(cx, cy) {
+  const W = view.clientWidth, H = view.clientHeight; let best = -1, bd = 14 * 14;
+  for (let k = 0; k < nD; k++) {
+    const b = deep[k]; if (!b.ok) continue;
+    dv.copy(b.sp).project(camera); if (dv.z > 1) continue;
+    const d = ((dv.x * .5 + .5) * W - cx) ** 2 + ((-dv.y * .5 + .5) * H - cy) ** 2;
+    if (d < bd && !occluded(b.sp.x, b.sp.y, b.sp.z)) { bd = d; best = k; }
+  }
+  return best;
+}
+const deepSub = b => (I18N.lang === 'en' && b.en === b.name ? '' : b.en + ' · ') + `NASA/JPL Horizons (${b.id})`;
+function selectDeep(k, fly) {
+  select(-1);
+  const b = deep[k]; selDeep = k;
+  card.classList.add('deep'); card.style.display = 'block';
+  $('c-name').textContent = b.name; $('c-dot').style.color = b.col;
+  $('c-sub').textContent = deepSub(b);
+  $('c-more').href = 'https://eyes.nasa.gov/apps/solar-system/#/' + b.eyes; $('c-more').textContent = T('card.eyes');
+  $('sel').querySelector('.lbl').textContent = b.name;
+  setFollow(false); updateDeepCard();
+  if (fly) flyToDeep(k);
+}
+function flyToDeep(k) {
+  const b = deep[k]; if (!b.ok) return;
+  const u = b.sp.clone().normalize(), h = new THREE.Vector3().crossVectors(u, new THREE.Vector3(0, 1, 0));
+  if (h.lengthSq() < 1e-4) h.set(1, 0, 0); h.normalize();
+  const D = b.far ? 7 : Math.min(60, Math.max(7, b.sp.length() * 0.45)), a = 15 * D2R;
+  const to = u.clone().multiplyScalar(-Math.cos(a)).addScaledVector(h, Math.sin(a)).normalize();
+  flyAnim = null;
+  camAnim = { t0: performance.now(), dur: 1600, from: camera.position.clone().normalize(), d0: camera.position.length(), to, d1: D };
+}
+const fmtKm = km => km < 1e7 ? `${fmt(km)} ${T('u.km')}` : `${fmt(km / AU, km / AU < 10 ? 3 : 1)} ${T('u.au')} (${fmt(km / 1e6)} ${T('u.mkm')})`;
+const fmtLight = s => s < 120 ? `${fmt(s, 1)} ${T('u.s')}` : s < 7200 ? `${fmt(s / 60, 1)} ${T('u.min')}` : `${fmt(s / 3600, 1)} ${T('u.h')}`;
+const fmtRA = a => { const h = ((a * R2D / 15) % 24 + 24) % 24; return T('dd.ra', { h: Math.floor(h), m: fmt((h % 1) * 60, 0) }); };
+function updateDeepCard() {
+  const b = deep[selDeep]; if (!b) return;
+  if (!b.ok) { $('c-dl').innerHTML = `<dt>${T('dd.data')}</dt><dd>${T(b.outside ? 'dd.outside' : 'dp.loading')}</dd>`; return; }
+  $('c-dl').innerHTML = `
+    <dt>${T('dd.r')}</dt><dd>${fmtKm(b.r)}${b.r < 1e7 ? T('dd.re', { n: fmt(b.r / RE, 1) }) : ''}</dd>
+    <dt>${T('dd.light')}</dt><dd>${fmtLight(b.r / 299792.458)}</dd>
+    <dt>${T('dd.speed')}</dt><dd>${fmt(b.speed, 2)} ${T('u.kms')} (${fmt(b.speed * 3600)} ${T('u.kmh')})</dd>
+    <dt>${T('dd.dir')}</dt><dd>${T('dd.radec', { ra: fmtRA(b.ra), dec: fmt(b.dec * R2D, 1) })}</dd>
+    <dt>${T('dd.shown')}</dt><dd>${T(b.far ? 'dd.far' : 'dd.near')}</dd>
+    <dt>${T('dd.data')}</dt><dd${b.extrap ? ' class="old"' : ''}>${b.approx ? T('dd.approx') : T(b.extrap ? 'dd.extrap' : 'dd.table', { t: new Date(b.time).toISOString().slice(0, 16).replace('T', ' ') })}</dd>
+    <dt>${T('dd.about')}</dt><dd>${esc(I18N.lang === 'en' && b.noteEn || b.note)}</dd>`;
+}
+function renderDeepList() {
+  const web = !window.appNasa, t = viewT;
+  let n = 0;
+  $('dp-list').innerHTML = deep.map((b, k) => {
+    evalDeep(b, t); if (b.ok) n++;
+    return `<div class="dl-row${b.ok ? '' : ' na'}" data-k="${k}"><span class="dot" style="color:${b.col}"></span><span class="nm">${esc(b.name)}</span>` +
+      (b.ok ? `<small>${fmtKm(b.r).replace(/ \(.*\)/, '')}</small><small>${fmtLight(b.r / 299792.458)}</small>` : `<small style="grid-column:3/5">${T(web ? 'dp.desk' : b.outside ? 'dp.outside' : b.err ? 'dp.err' : 'dp.loading')}</small>`) + '</div>';
+  }).join('');
+  $('dp-list').querySelectorAll('.dl-row:not(.na)').forEach(el => el.onclick = () => { closeModals(); selectDeep(+el.dataset.k, true); });
+  const errs = deep.filter(b => b.err);
+  $('dp-msg').className = 'msg' + (errs.length ? ' err' : '');
+  $('dp-msg').textContent = web ? '' : T('dp.avail', { n, t: deep.length }) + (errs.length ? T('dp.failed', { l: errs.map(b => b.name).join(', '), e: errs[0].err }) : '') + (deepBusy ? T('dp.busy') : '');
+}
+function deepOpen() {
+  $('dp-web').style.display = window.appNasa ? 'none' : 'block';
+  $('dp-ref').style.display = window.appNasa ? '' : 'none';
+  renderDeepList();
+}
+$('dp-ref').onclick = () => { loadDeep(true); renderDeepList(); };
+
+/* ================= Размеры ================= */
+function resize3D() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  ptsUni.uPx.value = h * renderer.getPixelRatio() / 800; ptsUni.uPr.value = renderer.getPixelRatio(); ptsUni.uAsp.value = w / h; dMat.uniforms.uPx.value = renderer.getPixelRatio();
+}
+new ResizeObserver(resize3D).observe(view);
+// карточка не заходит на фильтры: #side — не выше места над ними (карточка прокручивается);
+// в низком окне места нет совсем — пока открыта карточка, фильтры спрятаны
+const filtersEl = $('filters'), sideEl = $('side'); let fHlast = 0;
+function panelLayout() {
+  const vh = view.clientHeight, narrow = innerWidth <= 760;
+  if (filtersEl.offsetHeight) fHlast = filtersEl.offsetHeight;
+  let avail = vh - 24 - (narrow ? 0 : fHlast + 12);
+  const tight = card.style.display === 'block' && !narrow && avail < 300;
+  document.body.classList.toggle('tight', tight);
+  if (tight || narrow) avail = vh - 24;
+  sideEl.style.maxHeight = Math.max(100, avail) + 'px';
+}
+{ const ro = new ResizeObserver(panelLayout); [view, sideEl, filtersEl].forEach(el => ro.observe(el)); }
+new ResizeObserver(resizeMap).observe(mapwrap);
+resize3D(); resizeMap();
+
+/* ================= Главный цикл ================= */
+const tmp = new THREE.Vector3(), dir = new THREE.Vector3();
+let last = performance.now(), cardT = 0, mapT = 0;
+/* ---- Названия вблизи: подписи у точек, которые на экране отделились от соседних (до NAMES_MAX, без наложений).
+   Кандидаты (в кадре, на фоне диска Земли, ближайшая соседняя точка ≥ NAMES_SEP0 px; ближние к камере первыми) — раз в 250 мс,
+   «на фоне диска» — иначе на общем виде подписывались бы редкие точки средних/высоких орбит на фоне неба, а сплошная масса
+   над Землёй ещё не разошлась; так первые подписи появляются при приближении, когда отделяются первые точки над Землёй.
+   положения подписей — каждый кадр. Соседи ищутся по сетке с ячейкой NAMES_SEP (head/next — списки точек ячеек). */
+const namesEl = $('names'), namesPool = [], namesCand = [], namesIso = [], namesBlock = [], nmV = new THREE.Vector3();
+let namesShown = 0, namesStat = {}, nmX = null, nmE = null, nmY = null, nmD = null, nmI = null, nmNext = null, nmHead = null;
+function objPos(i, out) {            // положение точки так же, как в PTS_VS: расчёт Worker + ряд f-g на uDt
+  const j = i * 3, x = pos[j], y = pos[j + 1], z = pos[j + 2], v = geo.attributes.aVel.array, t1 = ptsUni.uDt.value;
+  if (!t1) return out.set(x, y, z);
+  const r2 = x * x + y * y + z * z, r = Math.sqrt(r2), u = ptsUni.uMu.value / (r2 * r), sv = (x * v[j] + y * v[j + 1] + z * v[j + 2]) / r2, t2 = t1 * t1;
+  const a = 1 - 0.5 * u * t2 + 0.5 * u * sv * t2 * t1, b = t1 - u * t2 * t1 / 6;
+  return out.set(x * a + v[j] * b, y * a + v[j + 1] * b, z * a + v[j + 2] * b);
+}
+function namesPick() {
+  const t0 = performance.now();
+  pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); const e = pm.elements, c = camera.position, L = [];
+  const W = view.clientWidth, H = view.clientHeight, S = NAMES_SEP, gw = Math.ceil(W * 1.1 / S) + 1, gh = Math.ceil(H * 1.1 / S) + 1;
+  if (!nmX || nmX.length < N) { nmX = new Float32Array(N); nmY = new Float32Array(N); nmD = new Float32Array(N); nmI = new Int32Array(N); nmNext = new Int32Array(N); nmE = new Uint8Array(N); }
+  if (!nmHead || nmHead.length < gw * gh) nmHead = new Int32Array(gw * gh);
+  nmHead.fill(-1, 0, gw * gh);
+  let n = 0;
+  for (let i = 0; i < N; i++) {                                         // все видимые точки в кадре (выбранный — тоже сосед)
+    if (i !== sel && !shown(i)) continue;
+    const j = i * 3; if (pos[j] * pos[j] + pos[j + 1] * pos[j + 1] + pos[j + 2] * pos[j + 2] < 0.25) continue;
+    const p = i === sel && satOk ? nmV.copy(satP) : objPos(i, nmV), w = e[3] * p.x + e[7] * p.y + e[11] * p.z + e[15]; if (w <= 0) continue;
+    const X = (e[0] * p.x + e[4] * p.y + e[8] * p.z + e[12]) / w, Y = (e[1] * p.x + e[5] * p.y + e[9] * p.z + e[13]) / w;
+    if (X < -1.1 || X > 1.1 || Y < -1.1 || Y > 1.1 || occluded(p.x, p.y, p.z)) continue;
+    const sx = (X * .5 + .55) * W, sy = (.55 - Y * .5) * H, g = Math.floor(sy / S) * gw + Math.floor(sx / S);
+    const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, t = -(c.x * dx + c.y * dy + c.z * dz) / (dx * dx + dy * dy + dz * dz);
+    const qx = c.x + dx * t, qy = c.y + dy * t, qz = c.z + dz * t;   // луч из камеры через точку дальше упирается в Землю — точка на фоне диска
+    nmE[n] = t > 0 && qx * qx + qy * qy + qz * qz < 1 ? 1 : 0;
+    nmX[n] = sx; nmY[n] = sy; nmD[n] = p.distanceToSquared(c); nmI[n] = i; nmNext[n] = nmHead[g]; nmHead[g] = n; n++;
+  }
+  for (let a = 0; a < n; a++) {                                         // расстояние до ближайшей соседней точки на экране (не дальше S)
+    const i = nmI[a]; if (i === sel || !nmE[a]) continue;
+    const sx = nmX[a], sy = nmY[a], gx = Math.floor(sx / S), gy = Math.floor(sy / S); let m = S * S;
+    for (let yy = Math.max(0, gy - 1); yy <= Math.min(gh - 1, gy + 1) && m >= NAMES_SEP0 * NAMES_SEP0; yy++)
+      for (let xx = Math.max(0, gx - 1); xx <= Math.min(gw - 1, gx + 1); xx++)
+        for (let b = nmHead[yy * gw + xx]; b >= 0; b = nmNext[b]) {
+          if (b === a) continue; const dx = nmX[b] - sx, dy = nmY[b] - sy, d = dx * dx + dy * dy; if (d < m) m = d;
+        }
+    if (m >= NAMES_SEP0 * NAMES_SEP0) L.push([nmD[a], i, Math.sqrt(m)]);
+  }
+  const vr = view.getBoundingClientRect(); namesBlock.length = 0;       // панели поверх сцены: под ними подписи не ставим
+  for (const el of document.querySelectorAll('#view .panel, #view .btn')) {
+    if (!el.offsetParent) continue; const r = el.getBoundingClientRect();
+    if (r.width && r.height) namesBlock.push([r.left - vr.left, r.top - vr.top, r.right - vr.left, r.bottom - vr.top]);
+  }
+  namesStat = { inFrame: n, iso: L.length, ms: +(performance.now() - t0).toFixed(2) };
+  L.sort((a, b) => a[0] - b[0]); namesCand.length = 0; namesIso.length = 0;
+  for (let k = 0; k < Math.min(L.length, NAMES_MAX * 3); k++) { namesCand.push(L[k][1]); namesIso.push(L[k][2]); }
+}
+function namesDraw(now) {
+  if (!namesOn || !N || !posOk) {
+    for (let k = 0; k < namesShown; k++) namesPool[k].style.display = 'none';
+    namesShown = 0; namesCand.length = 0; namesT = 0; return;
+  }
+  if (now - namesT > 250) { namesT = now; namesPick(); }
+  const W = view.clientWidth, H = view.clientHeight, boxes = namesBlock.slice();
+  if (namesCand.length) {                                               // метки выбранного объекта и места двигаются — их рамки каждый кадр
+    const vr = view.getBoundingClientRect();
+    for (const el of [selEl, plcEl]) if (el.style.display !== 'none' && el.offsetParent) for (const c of el.children) {
+      const r = c.getBoundingClientRect(); if (r.width) boxes.push([r.left - vr.left - 3, r.top - vr.top - 3, r.right - vr.left + 3, r.bottom - vr.top + 3]);
+    }
+  }
+  let k = 0;
+  for (let q = 0; q < namesCand.length; q++) {
+    const i = namesCand[q], fade = Math.min(1, 0.5 + 0.5 * (namesIso[q] - NAMES_SEP0) / (NAMES_SEP - NAMES_SEP0));
+    if (k >= NAMES_MAX) break;
+    if (i === sel || !shown(i)) continue;
+    objPos(i, nmV); if (occluded(nmV.x, nmV.y, nmV.z)) continue;
+    const sp = nmV.project(camera); if (sp.z > 1 || Math.abs(sp.x) > 1 || Math.abs(sp.y) > 1) continue;
+    const o = objs[i], x = (sp.x * .5 + .5) * W + 7, y = (-sp.y * .5 + .5) * H - 8, w = o.name.length * 6.6 + 10;
+    if (boxes.some(b => x < b[2] && x + w > b[0] && y < b[3] && y + 14 > b[1])) continue;   // не налезать на подписи ближе
+    boxes.push([x - 3, y - 1, x + w + 3, y + 15]);
+    let d = namesPool[k]; if (!d) { d = document.createElement('div'); d.style.display = 'none'; namesEl.appendChild(d); namesPool.push(d); }
+    if (d._i !== i) { d._i = i; d.textContent = o.name; d.style.color = TYPES[o.type].col; }
+    if (k >= namesShown) d.style.display = 'block';
+    d.style.opacity = fade; d.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    k++;
+  }
+  for (let j = k; j < namesShown; j++) namesPool[j].style.display = 'none';
+  namesShown = k;
+}
+
+const clockEl = $('clock'), liveEl = $('live'), selEl = $('sel'), selLbl = selEl.querySelector('.lbl'), plcEl = $('plc');
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.25); last = now;
+  simMs = simNow();
+  const atObj = camMode !== 'globe';
+  if (N && !busy && now - lastReq > (speed === 1 && !atObj ? 100 : 25)) { busy = true; lastReq = now; worker.postMessage({ t: simMs, gen }); }
+  if (sel >= 0) satState(simMs); else satOk = false;
+  ptsUni.uDt.value = Math.max(-900, Math.min(900, (simMs - viewT) / 1000));   // сколько секунд точкам лететь от последнего расчёта Worker
+  if (atObj && !satOk) setMode('globe', false, true);
+  updateSky(camMode !== 'globe' ? simMs : viewT);
+
+  // камера: перелёт между режимами, у объекта, у Земли (колесо — плавно, по высоте)
+  if (camAnim || flyAnim) zoomGoal = null;
+  if (trans) stepTrans(now);
+  else if (camMode !== 'globe') {
+    if (flyGoal !== null) { const a = Math.log(flyDist), b = Math.log(flyGoal); flyDist = Math.exp(a + (b - a) * Math.min(1, dt * 10)); if (Math.abs(b - a) < 0.002) { flyDist = flyGoal; flyGoal = null; } }
+    camPose(camera.position, camLook, camera.up); camera.lookAt(camLook);
+  } else if (zoomGoal !== null) {
+    const a = Math.log(camera.position.length() - 1), b = Math.log(zoomGoal);
+    camera.position.setLength(1 + Math.exp(a + (b - a) * Math.min(1, dt * 10)));
+    if (Math.abs(b - a) < 0.002) zoomGoal = null;
+  }
+  if (camMode === 'globe' && !trans) controls.rotateSpeed = Math.min(0.6, Math.max(0.002, 0.14 * (camera.position.length() - 1)));   // у поверхности — медленнее
+  // модель и плавная точка выбранного объекта
+  if (model && satOk) {
+    poseModel();
+    modelPx = modelR / camera.position.distanceTo(satP) * view.clientHeight / 2 / Math.tan(camera.fov * D2R / 2);
+    model.visible = modelPx > 0.4 && !occluded(satP.x, satP.y, satP.z);
+  } else modelPx = 0;
+  selPt.visible = satOk && modelPx < 6;
+  if (selPt.visible) {
+    selPtGeo.attributes.position.array.set([satP.x, satP.y, satP.z]); selPtGeo.attributes.position.needsUpdate = true;
+    selPtGeo.attributes.aVel.array.set([satV.x / RE, satV.y / RE, satV.z / RE]); selPtGeo.attributes.aVel.needsUpdate = true;
+    if (selPtGeo.attributes.aType.array[0] !== objs[sel].type) { selPtGeo.attributes.aType.array[0] = objs[sel].type; selPtGeo.attributes.aType.needsUpdate = true; }
+  }
+
+  // слежение за объектом
+  if (sel >= 0) {
+    tmp.set(pos[3 * sel], pos[3 * sel + 1], pos[3 * sel + 2]);
+    if (satOk) tmp.copy(satP);
+    const valid = tmp.lengthSq() > 0.25;
+    if (follow && valid && !pointerDown && camMode === 'globe' && !trans) {
+      const d = camera.position.length(), need = Math.max(d, tmp.length() + 1.0);
+      dir.copy(camera.position).normalize().lerp(tmp.clone().normalize().addScaledVector(selN, 0.6).normalize(), Math.min(1, dt * 2.5)).normalize();
+      camera.position.copy(dir.multiplyScalar(d + (need - d) * Math.min(1, dt * 2)));
+    }
+    if (selRec && Math.abs(viewT - trackT) > 60000) computeTrack();
+    if (satOk && (orbitT === null || Math.abs(simMs - orbitT) > orbitGap())) computeOrbit(simMs);
+    // метка на экране
+    const sp = tmp.clone().project(camera);
+    if (!valid || sp.z > 1 || occluded(tmp.x, tmp.y, tmp.z) || modelPx > 25) selEl.style.display = 'none';
+    else {
+      const W = view.clientWidth, H = view.clientHeight;
+      selEl.style.display = 'block'; selEl.style.transform = `translate(${(sp.x * .5 + .5) * W}px,${(-sp.y * .5 + .5) * H}px)`;
+      // подпись ставим сбоку от линии орбиты: перпендикулярно направлению движения на экране
+      const p2 = tmp.clone().addScaledVector(selN.clone().cross(tmp.clone().normalize()), 0.08).project(camera);
+      let dx = (p2.x - sp.x) * W / 2, dy = -(p2.y - sp.y) * H / 2; const len = Math.hypot(dx, dy) || 1;
+      let ux = -dy / len, uy = dx / len; if (uy > 0) { ux = -ux; uy = -uy; }
+      const w = selLbl.offsetWidth, h = selLbl.offsetHeight, dist = 16 + Math.abs(ux) * w / 2 + Math.abs(uy) * h / 2;
+      selLbl.style.transform = `translate(${ux * dist - w / 2}px,${uy * dist - h / 2}px)`;
+    }
+  }
+  updateDeepScene();
+  if (sel < 0 && selDeep >= 0) {      // кольцо и подпись выбранного объекта NASA
+    const b = deep[selDeep];
+    if (!b.ok) selEl.style.display = 'none';
+    else {
+      const sp = dv.copy(b.sp).project(camera);
+      if (sp.z > 1 || occluded(b.sp.x, b.sp.y, b.sp.z)) selEl.style.display = 'none';
+      else { selEl.style.display = 'block'; selEl.style.transform = `translate(${(sp.x * .5 + .5) * view.clientWidth}px,${(-sp.y * .5 + .5) * view.clientHeight}px)`; selLbl.style.transform = 'translate(16px,-34px)'; }
+    }
+  }
+  if (camAnim) {
+    const k = Math.min(1, (now - camAnim.t0) / camAnim.dur), e = k * k * (3 - 2 * k);
+    pq.setFromUnitVectors(camAnim.from, camAnim.to); pq2.identity().slerp(pq, e);
+    camera.position.copy(camAnim.from).applyQuaternion(pq2).multiplyScalar(camAnim.d0 + (camAnim.d1 - camAnim.d0) * e);
+    if (k >= 1 || pointerDown) camAnim = null;
+  }
+  // место: перелёт камеры и метка на поверхности
+  if (place) {
+    placeVec(place, pvec);
+    if (flyAnim) {
+      const k = Math.min(1, (now - flyAnim.t0) / flyAnim.dur), e = k * k * (3 - 2 * k);
+      pq.setFromUnitVectors(flyAnim.from, pvec); pq2.identity().slerp(pq, e);
+      camera.position.copy(flyAnim.from).applyQuaternion(pq2).multiplyScalar(flyAnim.d0 + (flyAnim.d1 - flyAnim.d0) * e);
+      if (k >= 1 || pointerDown) flyAnim = null;
+    }
+    const pe = $('plc');
+    if (pvec.dot(camera.position) <= 1.0005) pe.style.display = 'none';
+    else {
+      const sp = tmp.copy(pvec).project(camera);
+      pe.style.display = 'block'; pe.style.transform = `translate(${(sp.x * .5 + .5) * view.clientWidth}px,${(-sp.y * .5 + .5) * view.clientHeight}px)`;
+    }
+  }
+  if (!trans && camMode === 'globe') controls.update();
+  ptsUni.uFar.value = farMul(camera.position.length());
+  orbTick(now);
+  // ближняя плоскость по высоте камеры (и расстоянию до объекта): вблизи Земли ничего не обрезается, глубины хватает
+  let nr = Math.min(0.02, Math.max(2e-4, (camera.position.length() - 1) * 0.3));
+  if (camMode !== 'globe' && satOk) nr = Math.max(2e-4, Math.min(nr, camera.position.distanceTo(satP) * 0.3));
+  if (Math.abs(nr - camera.near) > camera.near * 0.05) { camera.near = nr; camera.updateProjectionMatrix(); }
+
+  if (place && now - placeT > 1500) { placeT = now; computeVisible(); renderVisible(); schedulePasses(); renderPasses(); mapDirty = true; }
+  if (now - cardT > 250) {
+    cardT = now; updateCard(); if (selDeep >= 0) updateDeepCard();
+    const d = new Date(viewT), live = speed === 1 && Math.abs(simMs - Date.now()) < 3000;
+    clockEl.textContent = `${d.toISOString().slice(0, 19).replace('T', ' ')} UTC · ${d.toLocaleString(I18N.locale)}`;
+    liveEl.className = live ? 'on' : 'off'; liveEl.textContent = live ? T('time.live') : speed ? T('time.sim', { s: speed }) : T('time.paused');
+  }
+  if ((mapDirty || now - mapT > 1000) && now - mapT > (mDrag ? 30 : 100)) { mapT = now; drawMap(); }
+  if (camMode !== 'globe' && now - hudT > 250) { hudT = now; updateHud(); }
+  tileUpdate(now, dt);
+  camera.updateMatrixWorld(); namesDraw(now);
+  renderer.render(scene, camera);
+  if (model && model.visible) {      // второй проход: модель своей камерой с near/far вокруг неё
+    const dS = camera.position.distanceTo(satP);
+    modelCam.position.copy(camera.position); modelCam.quaternion.copy(camera.quaternion);
+    modelCam.fov = camera.fov; modelCam.aspect = camera.aspect;
+    modelCam.near = Math.min(Math.max(dS - modelR * 1.3, dS * 0.01), dS * 0.04);   // ближе — чтобы и линия орбиты под камерой не обрывалась
+    modelCam.far = Math.max(dS + modelR * 1.5, camera.near * 1.02); modelCam.updateProjectionMatrix();
+    orbitNear.position.copy(orbitLine.position); orbitNear.visible = orbitLine.visible;
+    renderer.autoClear = false; renderer.clearDepth(); renderer.render(modelScene, modelCam); renderer.autoClear = true;
+  }
+  requestAnimationFrame(frame);
+}
+
+// детальные тайлы Земли: окна вокруг точки под камерой (в осях Земли), раз в 150 мс
+let tileT = 0;
+const tileV = new THREE.Vector3(), tileDB = new THREE.Vector2();
+function tileUpdate(now, dt) {
+  ET.tick(dt);
+  if (now - tileT < 150) return; tileT = now;
+  tileV.copy(camera.position).applyAxisAngle(Y_AX, -earth.rotation.y);
+  const r = tileV.length(); renderer.getDrawingBufferSize(tileDB);
+  ET.update(Math.atan2(-tileV.z, tileV.x), Math.asin(tileV.y / r), (r - 1) * RE * 1000, 2 * Math.tan(camera.fov * D2R / 2) / tileDB.y);
+}
+const Y_AX = new THREE.Vector3(0, 1, 0);
+if (new URLSearchParams(location.search).has('debug') || location.port === '8123') window.__sat = { THREE, camera, controls, earth, earthMat, ET, renderer, scene, orb: () => ({ orbLines, orbCount, orbBusy, send: orbSend }), names: () => ({ cand: namesCand.length, shown: namesShown, ...namesStat }) };   // для отладки из консоли (проверка вида вблизи)
+
+/* ================= Язык интерфейса: переключатель RU / EN, перерисовка без перезагрузки ================= */
+$('btn-lang').onclick = e => { const b = e.target.closest('[data-lang]'); if (b) I18N.setLang(b.dataset.lang); };
+addEventListener('langchange', () => {
+  buildFilters(); buildQuick(); updateStatus(); updatePassBtn(); camUI(); setFollow(follow);
+  $('maptoggle').textContent = T(mapBig ? 'map.hide' : 'map.show');
+  if (selDeep >= 0) { const b = deep[selDeep]; $('c-name').textContent = b.name; $('c-sub').textContent = deepSub(b); $('sel').querySelector('.lbl').textContent = b.name; $('c-more').textContent = T('card.eyes'); updateDeepCard(); }
+  else { $('c-more').textContent = T('card.more'); if (sel >= 0) { $('c-sub').textContent = `NORAD ${objs[sel].norad} · ${objs[sel].intl || '—'} · ${TYPES[objs[sel].type].name}`; cardCity = -2; updateCard(); } }
+  dEls.forEach((d, k) => d.textContent = deep[k].name);
+  if (place) { placeText(place); placeUI(place); updatePassBtn(); renderVisible(); renderPasses(); }
+  if (modals.deep.classList.contains('on')) renderDeepList();
+  if (modals.st.classList.contains('on')) stOpen();
+  if (res.style.display === 'block' && q.value.trim()) search();
+  hudT = cardT = 0; mapDirty = true; namesT = 0;
+  if (!$('upd-go').disabled) $('upd-go').textContent = T(updErr ? 'upd.err' : 'upd.go');
+  updMsg(updErrText);
+  if (document.body.classList.contains('nodata')) showLoadErr();
+});
+
+/* ================= Обновление программы (только в настольной версии) ================= */
+// стоит до старта: без данных (нет кэша и сети) программа всё равно должна предложить обновление
+let updErr = false, updErrText = '';
+// ошибка обновления — видимой строкой на плашке; нет прав на запись (папка в Program Files) — совет перенести папку
+function updMsg(raw) {
+  updErrText = raw; const m = $('upd-msg'), dir = /\[NOWRITE\][^:]*:\s*(.+)$/.exec(raw);
+  m.textContent = !raw ? '' : dir ? T('upd.noWrite', { dir: dir[1].trim() })
+    : T('upd.fail', { e: raw.replace(/^Error invoking remote method '[^']+': (Error: )?/, '').replace(/^\[\w+\] /, '') });
+  m.style.display = raw ? 'block' : 'none';
+}
+if (window.appUpdater) {
+  const upd = $('upd'), go = $('upd-go');
+  $('ver').textContent = 'v' + appUpdater.version;
+  const check = () => appUpdater.check().then(r => { if (r) { $('upd-v').textContent = r.version; upd.style.display = 'flex'; } }).catch(() => {});
+  setTimeout(check, 4000); setInterval(check, 6 * 3600e3);
+  appUpdater.onProgress?.(pc => { go.textContent = T('upd.dlp', { p: Math.round(pc) }); });
+  go.onclick = async () => {
+    go.disabled = true; updErr = false; go.textContent = T('upd.dl'); updMsg('');
+    try { await appUpdater.install(); } catch (e) { go.disabled = false; updErr = true; go.textContent = T('upd.err'); go.title = String(e?.message || e); updMsg(go.title); }
+  };
+  $('upd-x').onclick = () => upd.style.display = 'none';
+}
+
+/* ================= Старт ================= */
+// сразу из кэша (любой давности); без кэша — из сети (у запросов тайм-аут); совсем без данных — повтор раз в 2 мин
+// пока данных нет, поверх заставки доступны язык и плашка обновления (body.nodata)
+let loadErr = null;
+function showLoadErr() { if (loadErr) setLoad((loadErr.i18n ? T(loadErr.i18n) : loadErr.message) + T('load.retry')); }
+for (;;) {
+  try { await loadAll(false, 'start'); break; }
+  catch (e) { loadErr = e; document.body.classList.add('nodata'); showLoadErr(); console.warn('CelesTrak', e); await new Promise(r => setTimeout(r, 120e3)); }
+}
+document.body.classList.remove('nodata');
+let bgTry = 0;
+const bgLoad = () => { bgTry = Date.now(); loadAll(false, 'bg').then(updateStatus).catch(e => console.warn('CelesTrak', e)); };
+if (dataStale || stDue()) bgLoad();          // кэш старый или неполный — свежие данные догружаются в фоне
+updateStatus(); setInterval(() => { if ((Date.now() - dataTime > TTL || dataMissing.length || stDue()) && Date.now() - bgTry > 10 * 60e3) bgLoad(); updateStatus(); }, 60000);
+$('load').classList.add('off');
+requestAnimationFrame(frame);
+if (window.appNasa) { setTimeout(() => loadDeep(false), 3000); setInterval(() => loadDeep(false), 30 * 60e3); }
+
+</script>
+</body>
+</html>

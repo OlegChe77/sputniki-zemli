@@ -1,0 +1,18 @@
+{
+  "name": "sputniki-zemli",
+  "productName": "Orbivia",
+  "version": "1.0.0",
+  "description": "Orbivia — real-time 3D tracker of objects in Earth orbit",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "icon": "node tools/make-icon.js",
+    "test": "node --test test/*.test.js",
+    "build": "node build.js"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.6.1"
+  }
+}

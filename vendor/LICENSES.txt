@@ -1,0 +1,44 @@
+Сторонние компоненты Orbivia и их лицензии / Third-party components of Orbivia and their licenses
+==============================================================================================
+
+three.js r160 (vendor/three/three.module.js, vendor/three/controls/OrbitControls.js)
+  https://github.com/mrdoob/three.js — MIT License
+  Copyright © 2010-2023 three.js authors
+
+satellite.js 5.0.0 (vendor/satellite.min.js)
+  https://github.com/shashwatak/satellite-js — MIT License
+  Copyright (c) 2013 Shashwat Kandadai and UCSC
+
+three-globe — textures vendor/img/clouds.png, vendor/img/night-sky.png (taken from the project's examples)
+  https://github.com/vasturiano/three-globe — MIT License
+  Copyright (c) 2019 Vasco Asturiano
+
+GeoNames cities15000 (vendor/cities.js) — CC BY 4.0, see vendor/GEONAMES.txt
+
+NASA Earth Observatory textures (vendor/img/earth-day.jpg, earth-night.jpg, earth-topology.png, earth-water.png,
+map-day.jpg, map-night.jpg): Blue Marble Next Generation, Black Marble 2016, GEBCO via NASA — public domain (NASA imagery).
+
+Tiles loaded at run time (not shipped): Sentinel-2 cloudless 2016 by EOX IT Services GmbH (contains modified Copernicus
+Sentinel data 2016) — CC BY 4.0; AWS Terrain Tiles (Mapzen/Tilezen, see attribution at
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md); NASA GIBS VIIRS Black Marble — public domain.
+
+------------------------------------------------------------------------------------------------
+MIT License (text applies to three.js, satellite.js and three-globe with their copyright lines above)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

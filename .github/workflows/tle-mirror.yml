@@ -1,0 +1,44 @@
+# Зеркало TLE CelesTrak для программы: ветка «tle», файлы <группа>.txt («# celestrak <время>» + TLE).
+# Программа берёт его через raw.githubusercontent.com, когда CelesTrak не отвечает (блокировка, сбой).
+# Раз в 6 часов: правило CelesTrak — одну группу не чаще раза в 2 часа.
+name: TLE mirror
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tle-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+
+      - name: Текущая ветка tle (неудачные группы останутся прежними)
+        run: |
+          git init -q tle && cd tle
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git fetch -q --depth=1 origin tle; then git checkout -q FETCH_HEAD -- . ; fi
+
+      - name: Загрузка с CelesTrak
+        run: node src/desktop/tools/tle-snapshot.js --net-only --out tle
+
+      - name: Публикация (одна свежая версия, без истории)
+        run: |
+          cd tle
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git symbolic-ref HEAD refs/heads/tle
+          git add -A
+          git commit -q -m "TLE $(date -u +%FT%TZ)"
+          git push -q -f origin tle

@@ -1,0 +1,18 @@
+<!-- Проверка собранной программы в Windows Sandbox: чистая Windows, без видеокарты (vGPU выключен), с сетью.
+     Нужен компонент «Песочница Windows» (Windows 10/11 Pro/Enterprise; включается в «Компонентах Windows», нужна перезагрузка).
+     Запуск: двойной щелчок по этому файлу. Программа копируется на рабочий стол песочницы (как после распаковки ZIP) и запускается.
+     Что смотреть: Земля и точки видны (SwiftShader), заставка уходит, в статусе «встроенный набор данных», если CelesTrak недоступен. -->
+<Configuration>
+  <vGPU>Disable</vGPU>
+  <Networking>Enable</Networking>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>D:\Проекты Опуса\Спутнеки земли\dist\Orbivia</HostFolder>
+      <SandboxFolder>C:\Orbivia-src</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>cmd /c robocopy C:\Orbivia-src C:\Users\WDAGUtilityAccount\Desktop\Orbivia /E /NFL /NDL &amp; start "" C:\Users\WDAGUtilityAccount\Desktop\Orbivia\Orbivia.exe</Command>
+  </LogonCommand>
+</Configuration>
